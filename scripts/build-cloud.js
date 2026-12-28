@@ -14,7 +14,7 @@ const serverDir = path.join(rootDir, 'rp-builders-server');
 const clientDist = path.join(clientDir, 'dist');
 const serverPublic = path.join(serverDir, 'public');
 
-console.log('🚀 [CLOUD BUILD] Starting R.P. Builders ERP Cloud Build Pipeline...');
+console.log('🚀 [HOSTINGER BUILD] Starting R.P. Builders All-in-One Build Pipeline (Website + CMS + ERP)...');
 console.log(`📁 Client Dir: ${clientDir}`);
 console.log(`📁 Server Dir: ${serverDir}`);
 
@@ -49,8 +49,15 @@ try {
     fs.mkdirSync(serverPublic, { recursive: true });
   }
 
+  // Remove stale hashed asset chunks before copying fresh Vite dist
+  const assetsDir = path.join(serverPublic, 'assets');
+  if (fs.existsSync(assetsDir)) {
+    fs.rmSync(assetsDir, { recursive: true, force: true });
+  }
+
   // Copy dist directory contents to server/public
   fs.cpSync(clientDist, serverPublic, { recursive: true, force: true });
+  fs.mkdirSync(path.join(serverDir, 'uploads', 'cms'), { recursive: true });
   console.log(`✅ Static frontend synchronized to: ${serverPublic}`);
 } catch (err) {
   console.error('❌ Failed to copy static build assets:', err.message);
@@ -70,4 +77,4 @@ try {
   process.exit(1);
 }
 
-console.log('\n🎉 [CLOUD BUILD COMPLETE] R.P. Builders ERP is ready for online deployment!');
+console.log('\n🎉 [HOSTINGER BUILD COMPLETE] R.P. Builders Website + CMS + ERP is ready for Hostinger deployment!');

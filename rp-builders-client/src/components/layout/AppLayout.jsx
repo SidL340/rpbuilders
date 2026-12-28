@@ -18,66 +18,66 @@ import {
   BarChart3,
   Settings,
   Shield,
-  Menu,
   X,
-  Code2,
-  Scale
+  Scale,
+  Globe,
+  ArrowLeftRight
 } from 'lucide-react';
 
 const NAV_GROUPS = [
   {
     title: 'Main',
     items: [
-      { to: '/', label: 'Dashboard (ड्यासबोर्ड)', icon: LayoutDashboard, exact: true },
+      { to: '/erp', label: 'Dashboard (ड्यासबोर्ड)', icon: LayoutDashboard, exact: true },
     ]
   },
   {
     title: 'Sites & Projects',
     items: [
-      { to: '/projects?type=solo', label: 'RP एकल आयोजना (Solo Sites)', icon: Building2 },
-      { to: '/projects?type=joint_venture', label: 'साझेदारी आयोजना (JV Sites)', icon: Handshake },
+      { to: '/erp/projects?type=solo', label: 'RP एकल आयोजना (Solo Sites)', icon: Building2 },
+      { to: '/erp/projects?type=joint_venture', label: 'साझेदारी आयोजना (JV Sites)', icon: Handshake },
     ]
   },
   {
     title: 'Daily Accounting (दैनिक हिसाब)',
     items: [
-      { to: '/vouchers/entry', label: 'दैनिक इन्ट्री (New Entry)', icon: PlusCircle, badge: 'Quick' },
-      { to: '/vouchers/daybook', label: 'दैनिक रोजनामचा (Day Book)', icon: BookOpen },
-      { to: '/reports/journal', label: 'जर्नल भौचर (General Journal)', icon: Scale },
-      { to: '/parties', label: 'पार्टी खाता (Party Ledgers)', icon: Users },
+      { to: '/erp/vouchers/entry', label: 'दैनिक इन्ट्री (New Entry)', icon: PlusCircle, badge: 'Quick' },
+      { to: '/erp/vouchers/daybook', label: 'दैनिक रोजनामचा (Day Book)', icon: BookOpen },
+      { to: '/erp/reports/journal', label: 'जर्नल भौचर (General Journal)', icon: Scale },
+      { to: '/erp/parties', label: 'पार्टी खाता (Party Ledgers)', icon: Users },
     ]
   },
   {
     title: 'Subcontract & Operations',
     items: [
-      { to: '/thekedar', label: 'Thekedar / Thekka (ठेकेदार)', icon: HardHat },
-      { to: '/materials', label: 'Materials & Stock (सामग्री)', icon: Package },
-      { to: '/employees/labour', label: 'Daily Labour Wage (मजदुर)', icon: UserCheck },
-      { to: '/equipment', label: 'Machinery & Fuel (उपकरण)', icon: Truck },
+      { to: '/erp/thekedar', label: 'Thekedar / Thekka (ठेकेदार)', icon: HardHat },
+      { to: '/erp/materials', label: 'Materials & Stock (सामग्री)', icon: Package },
+      { to: '/erp/employees/labour', label: 'Daily Labour Wage (मजदुर)', icon: UserCheck },
+      { to: '/erp/equipment', label: 'Machinery & Fuel (उपकरण)', icon: Truck },
     ]
   },
   {
     title: 'Funds & Loans (ऋण/कोष)',
     items: [
-      { to: '/funds', label: 'Sahu Loans & Funds (साहु ऋण)', icon: Landmark },
-      { to: '/parties?type=supplier', label: 'Supplier Accounts (सप्लायर्स)', icon: Wallet },
+      { to: '/erp/funds', label: 'Sahu Loans & Funds (साहु ऋण)', icon: Landmark },
+      { to: '/erp/parties?type=supplier', label: 'Supplier Accounts (सप्लायर्स)', icon: Wallet },
     ]
   },
   {
     title: 'Financial Reports',
     items: [
-      { to: '/reports/journal', label: 'General Journal (जर्नल खाता)', icon: Scale },
-      { to: '/reports/profit-loss', label: 'Project P&L (नाफा/नोक्सान)', icon: BarChart3 },
-      { to: '/reports/expenses', label: 'Expense Summary (खर्च विवरण)', icon: BarChart3 },
-      { to: '/reports/trial-balance', label: 'Trial Balance (सन्तुलन)', icon: BarChart3 },
-      { to: '/reports', label: 'All Reports Hub (सबै रिपोर्ट)', icon: BarChart3 },
+      { to: '/erp/reports/journal', label: 'General Journal (जर्नल खाता)', icon: Scale },
+      { to: '/erp/reports/profit-loss', label: 'Project P&L (नाफा/नोक्सान)', icon: BarChart3 },
+      { to: '/erp/reports/expenses', label: 'Expense Summary (खर्च विवरण)', icon: BarChart3 },
+      { to: '/erp/reports/trial-balance', label: 'Trial Balance (सन्तुलन)', icon: BarChart3 },
+      { to: '/erp/reports', label: 'All Reports Hub (सबै रिपोर्ट)', icon: BarChart3 },
     ]
   },
   {
     title: 'System Settings',
     items: [
-      { to: '/settings', label: 'Company Profile (कम्पनी)', icon: Settings },
-      { to: '/settings/users', label: 'User Roles (प्रयोगकर्ता)', icon: Shield },
+      { to: '/erp/settings', label: 'Company Profile (कम्पनी)', icon: Settings },
+      { to: '/erp/settings/users', label: 'User Roles (प्रयोगकर्ता)', icon: Shield },
     ]
   }
 ];
@@ -99,8 +99,8 @@ export default function AppLayout() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-300 flex flex-col transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-0 lg:translate-x-0 hidden lg:flex'
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#0B0F17] text-slate-300 flex flex-col transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 flex' : '-translate-x-full lg:translate-x-0 hidden lg:flex'
         }`}
       >
         {/* Company Header */}
@@ -173,18 +173,27 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        {/* Sidebar Bottom: Version & Update Status */}
-        <div className="p-3 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between text-[11px]">
-          <div className="flex items-center gap-1.5 text-slate-400 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>v1.0.0</span>
-          </div>
+        {/* Sidebar Bottom: Workspace Switcher & Version */}
+        <div className="p-3 border-t border-slate-800 bg-[#080B11] space-y-2">
           <NavLink
-            to="/settings?tab=updates"
-            className="text-[10px] font-bold text-blue-400 hover:text-blue-300 transition"
+            to="/cms"
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#C88A2E] hover:bg-[#b27823] text-white text-xs font-extrabold transition shadow-sm"
           >
-            अपडेट जाँच
+            <Globe className="w-3.5 h-3.5" />
+            <span>Switch to Website CMS</span>
           </NavLink>
+          <div className="flex items-center justify-between text-[11px] px-1">
+            <NavLink to="/portal" className="flex items-center gap-1.5 text-slate-400 hover:text-white font-semibold transition">
+              <ArrowLeftRight className="w-3 h-3" />
+              <span>Portal Hub</span>
+            </NavLink>
+            <NavLink
+              to="/erp/settings?tab=updates"
+              className="text-[10px] font-bold text-blue-400 hover:text-blue-300 transition"
+            >
+              v2.0 · Updates
+            </NavLink>
+          </div>
         </div>
       </aside>
 

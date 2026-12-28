@@ -13,7 +13,7 @@ export default function NotFound() {
         The page or module you are looking for might have been moved or does not exist in the RP Builders portal.
       </p>
       <Link
-        to="/"
+        to="/erp"
         className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition"
       >
         <Home className="w-4 h-4" />

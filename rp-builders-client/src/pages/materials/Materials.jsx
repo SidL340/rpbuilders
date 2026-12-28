@@ -169,7 +169,7 @@ export default function Materials() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/materials/stock"
+            to="/erp/materials/stock"
             className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl transition"
           >
             Check Stock Balance

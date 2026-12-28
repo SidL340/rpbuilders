@@ -3,12 +3,16 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  base: './', // CRITICAL: Ensures all JS & CSS paths are relative so index.html never opens blank!
+  base: process.env.ELECTRON_BUILD === 'true' ? './' : '/',
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
     proxy: {
       '/api': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+      },
+      '/uploads': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,
       }

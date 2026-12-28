@@ -3,18 +3,31 @@ const fs = require('fs');
 const bcrypt = require('bcryptjs');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
-// Detect if Cloud MySQL is configured
-const hasCloudMySQL = Boolean(
+const { initCmsSchema } = require('../services/cmsSchema');
+
+// Detect if MySQL is configured (supports Hostinger localhost MySQL, external MySQL, and local SQLite dev fallback)
+const explicitSqlite = String(process.env.DB_ENGINE || '').toLowerCase() === 'sqlite';
+const explicitMysql = String(process.env.DB_ENGINE || '').toLowerCase() === 'mysql';
+const hasRemoteMysql = Boolean(
   (process.env.DATABASE_URL && (process.env.DATABASE_URL.startsWith('mysql') || process.env.DATABASE_URL.startsWith('mariadb'))) ||
   process.env.MYSQL_HOST ||
-  (process.env.DB_HOST && process.env.DB_HOST !== 'localhost' && process.env.DB_HOST !== '127.0.0.1')
+  (process.env.DB_HOST && !['localhost', '127.0.0.1'].includes(String(process.env.DB_HOST).toLowerCase()))
 );
+const hasHostingerLocalMysql = Boolean(
+  process.env.DB_HOST &&
+  process.env.DB_USER &&
+  String(process.env.DB_USER).toLowerCase() !== 'root'
+);
+const hasCloudMySQL = !explicitSqlite && (explicitMysql || hasRemoteMysql || hasHostingerLocalMysql);
 
 let pool = null;
 
 if (hasCloudMySQL) {
-  console.log('☁️ [DATABASE ENGINE] Connecting to Cloud MySQL Database...');
+  console.log('🗄️ [DATABASE ENGINE] Connecting to MySQL Database (Hostinger / Cloud)...');
   const mysql = require('mysql2/promise');
+
+  const isLocalHost = ['localhost', '127.0.0.1'].includes(String(process.env.MYSQL_HOST || process.env.DB_HOST || '').toLowerCase());
+  const useSSL = process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : (process.env.DB_SSL === 'false' || isLocalHost ? false : { rejectUnauthorized: false });
 
   let mysqlConfig;
   if (process.env.DATABASE_URL) {
@@ -24,11 +37,11 @@ if (hasCloudMySQL) {
       connectionLimit: 10,
       queueLimit: 0,
       multipleStatements: true,
-      ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
+      ssl: useSSL,
     };
   } else {
     mysqlConfig = {
-      host: process.env.MYSQL_HOST || process.env.DB_HOST,
+      host: process.env.MYSQL_HOST || process.env.DB_HOST || 'localhost',
       user: process.env.MYSQL_USER || process.env.DB_USER || 'root',
       password: process.env.MYSQL_PASSWORD || process.env.DB_PASSWORD || '',
       database: process.env.MYSQL_DATABASE || process.env.DB_NAME || 'rp_builders_db',
@@ -37,41 +50,11 @@ if (hasCloudMySQL) {
       connectionLimit: 10,
       queueLimit: 0,
       multipleStatements: true,
-      ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
+      ssl: useSSL,
     };
   }
 
   const rawPool = mysql.createPool(mysqlConfig);
-
-  // Auto-initialize schema in Cloud MySQL if needed
-  async function initCloudMySQL() {
-    try {
-      const [tables] = await rawPool.query("SHOW TABLES LIKE 'users'");
-      if (!tables || tables.length === 0) {
-        console.log('⚙️ Initializing clean Cloud MySQL schema from database/schema.sql...');
-        const schemaPath = path.join(__dirname, '../database/schema.sql');
-        if (fs.existsSync(schemaPath)) {
-          const sql = fs.readFileSync(schemaPath, 'utf8');
-          await rawPool.query('SET FOREIGN_KEY_CHECKS = 0');
-          await rawPool.query(sql);
-          await rawPool.query('SET FOREIGN_KEY_CHECKS = 1');
-
-          const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-          await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ? OR username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin', 'admin@rpbuilders']);
-          console.log('✅ Cloud MySQL tables created and admin user seeded (admin@rpbuilders)!');
-        }
-      } else {
-        // Ensure admin user is migrated to admin@rpbuilders
-        const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-        await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin']);
-        console.log('✅ Cloud MySQL tables verified.');
-      }
-    } catch (err) {
-      console.error('❌ Cloud MySQL initialization error:', err.message);
-    }
-  }
-
-  initCloudMySQL();
 
   pool = {
     query: async (sql, params = []) => {
@@ -81,7 +64,7 @@ if (hasCloudMySQL) {
           : [params];
         return await rawPool.query(sql, cleanParams);
       } catch (err) {
-        console.error('Cloud SQL Execution Error:', err.message, '\nQuery:', sql, '\nParams:', params);
+        console.error('MySQL Execution Error:', err.message, '\nQuery:', sql, '\nParams:', params);
         throw err;
       }
     },
@@ -99,7 +82,43 @@ if (hasCloudMySQL) {
     isCloud: true,
   };
 
-  console.log('✅ Cloud MySQL Database connected successfully.');
+  // Auto-initialize ERP + CMS schema in MySQL
+  pool.dbReady = (async () => {
+    try {
+      const [tables] = await rawPool.query("SHOW TABLES LIKE 'users'");
+      if (!tables || tables.length === 0) {
+        console.log('⚙️ Initializing clean MySQL schema from database/schema.sql...');
+        const schemaPath = path.join(__dirname, '../database/schema.sql');
+        if (fs.existsSync(schemaPath)) {
+          const sql = fs.readFileSync(schemaPath, 'utf8');
+          await rawPool.query('SET FOREIGN_KEY_CHECKS = 0');
+          await rawPool.query(sql);
+          await rawPool.query('SET FOREIGN_KEY_CHECKS = 1');
+
+          const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
+          await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ? OR username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin', 'admin@rpbuilders']);
+          console.log('✅ MySQL ERP tables created and admin user seeded!');
+        }
+      } else {
+        const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
+        await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin']);
+        // Ensure company_logo_data exists on legacy MySQL DBs
+        const [cols] = await rawPool.query("SHOW COLUMNS FROM company_settings LIKE 'company_logo_data'");
+        if (!cols || cols.length === 0) {
+          await rawPool.query('ALTER TABLE company_settings ADD COLUMN company_logo_data LONGTEXT NULL');
+        }
+        console.log('✅ MySQL ERP tables verified.');
+      }
+
+      // Always ensure CMS tables & default R.P. Builders Rautahat seed exist
+      await initCmsSchema(pool, true);
+      console.log('✅ MySQL CMS tables verified & ready.');
+    } catch (err) {
+      console.error('❌ MySQL initialization error:', err.message);
+    }
+  })();
+
+  console.log('✅ MySQL Database pool configured.');
 } else {
   // Local or Persistent SQLite Engine
   const Database = require('better-sqlite3');
@@ -367,6 +386,12 @@ if (hasCloudMySQL) {
     dbPath: dbPath,
     isCloud: false,
   };
+
+  pool.dbReady = initCmsSchema(pool, false).then(() => {
+    console.log('✅ SQLite CMS tables verified & ready.');
+  }).catch(err => {
+    console.error('❌ SQLite CMS init error:', err.message);
+  });
 
   console.log('✅ SQLite Database engine ready.');
 }

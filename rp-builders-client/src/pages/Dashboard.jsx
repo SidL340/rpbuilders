@@ -92,19 +92,26 @@ export default function Dashboard() {
 
         <div className="flex items-center gap-3">
           <Link
-            to="/vouchers/entry"
-            className="inline-flex items-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl text-xs font-black shadow-md shadow-blue-500/30 transition cursor-pointer"
+            to="/erp/vouchers/entry"
+            className="inline-flex items-center gap-2 px-5 py-3 bg-[#C88A2E] hover:bg-[#b57b24] text-white rounded-2xl text-xs font-black shadow-md transition cursor-pointer"
           >
             <PlusCircle className="w-4 h-4" />
             <span>दैनिक खर्च / आम्दानी इन्ट्री</span>
           </Link>
 
           <Link
-            to="/vouchers/daybook"
+            to="/erp/vouchers/daybook"
             className="inline-flex items-center gap-2 px-4 py-3 bg-white/10 hover:bg-white/20 text-white rounded-2xl text-xs font-bold border border-white/20 transition cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>दैनिक रोजनामचा (Day Book)</span>
+            <span>Day Book</span>
+          </Link>
+
+          <Link
+            to="/cms"
+            className="inline-flex items-center gap-2 px-4 py-3 bg-white/10 hover:bg-white/20 text-amber-300 rounded-2xl text-xs font-bold border border-amber-400/30 transition cursor-pointer"
+          >
+            <span>✎ Edit Website CMS</span>
           </Link>
         </div>
       </div>
@@ -143,19 +150,19 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* 3. Monthly Expenses */}
+        {/* 3. Total Verified Expenses */}
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-xs flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 border border-red-100">
             <TrendingDown className="w-6 h-6" />
           </div>
           <div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-              यो महिनाको खर्च (This Month)
+              कुल स्वीकृत खर्च (Total Spent)
             </span>
             <div className="text-xl font-black font-mono text-slate-900 mt-0.5">
-              {formatNPR(stats?.total_expense_this_month || 0)}
+              {formatNPR(stats?.total_expenses ?? stats?.total_expense_this_month ?? 0)}
             </div>
-            <span className="text-[10px] text-slate-400">Total verified payment vouchers</span>
+            <span className="text-[10px] text-slate-400">All approved payment vouchers</span>
           </div>
         </div>
 
@@ -192,10 +199,10 @@ export default function Dashboard() {
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlyExpenses} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <XAxis dataKey="month_label" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={(val) => `रू ${val / 1000}k`} />
+                <XAxis dataKey="month_bs" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={(val) => `रू ${Math.round(val / 1000)}k`} />
                 <Tooltip formatter={(val) => [formatNPR(val), 'खर्च']} />
-                <Bar dataKey="total_expense" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total_expense" fill="#1D4ED8" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -215,7 +222,7 @@ export default function Dashboard() {
                   <Pie
                     data={categoryBreakdown}
                     dataKey="total"
-                    nameKey="category"
+                    nameKey="category_name"
                     cx="50%"
                     cy="50%"
                     outerRadius={65}
@@ -241,7 +248,7 @@ export default function Dashboard() {
                     className="w-2.5 h-2.5 rounded-full"
                     style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
                   />
-                  <span className="text-slate-600 truncate max-w-[120px]">{c.category}</span>
+                  <span className="text-slate-600 truncate max-w-[120px]">{c.category_name || c.category || 'General'}</span>
                 </div>
                 <span className="font-mono font-bold text-slate-800">{formatNPR(c.total)}</span>
               </div>
@@ -261,7 +268,7 @@ export default function Dashboard() {
               </h3>
               <p className="text-[11px] text-slate-400">Budget utilization and progress across Solo & JV sites</p>
             </div>
-            <Link to="/projects" className="text-xs font-bold text-blue-600 hover:underline">
+            <Link to="/erp/projects" className="text-xs font-bold text-blue-600 hover:underline">
               सबै हेर्नुहोस् (View All)
             </Link>
           </div>
@@ -280,10 +287,11 @@ export default function Dashboard() {
               <tbody className="divide-y divide-slate-100">
                 {projectsOverview.map((p) => {
                   const isJV = p.project_type === 'joint_venture';
+                  const pct = Math.round(Number(p.percent_used || 0));
                   return (
                     <tr key={p.id} className="hover:bg-slate-50 transition">
                       <td className="py-3 font-bold text-slate-900">
-                        <Link to={`/projects/${p.id}`} className="hover:text-blue-600">
+                        <Link to={`/erp/projects/${p.id}`} className="hover:text-blue-600">
                           {p.project_name}
                         </Link>
                       </td>
@@ -291,20 +299,20 @@ export default function Dashboard() {
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
                           isJV ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
                         }`}>
-                          {isJV ? '🤝 JV' : '🏛️ Solo'}
+                          {isJV ? 'JV' : 'Solo'}
                         </span>
                       </td>
-                      <td className="py-3 font-mono text-slate-700">{formatNPR(p.budget)}</td>
-                      <td className="py-3 font-mono font-bold text-slate-900">{formatNPR(p.spent)}</td>
+                      <td className="py-3 font-mono text-slate-700">{formatNPR(p.budget_total ?? p.budget ?? 0)}</td>
+                      <td className="py-3 font-mono font-bold text-slate-900">{formatNPR(p.total_spent ?? p.spent ?? 0)}</td>
                       <td className="py-3">
                         <div className="flex items-center gap-2">
                           <div className="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${p.percent_used > 85 ? 'bg-red-500' : 'bg-blue-600'}`}
-                              style={{ width: `${Math.min(p.percent_used, 100)}%` }}
+                              className={`h-full rounded-full ${pct > 85 ? 'bg-red-500' : 'bg-blue-600'}`}
+                              style={{ width: `${Math.min(pct, 100)}%` }}
                             />
                           </div>
-                          <span className="text-[10px] font-bold text-slate-600 font-mono">{p.percent_used}%</span>
+                          <span className="text-[10px] font-bold text-slate-600 font-mono">{pct}%</span>
                         </div>
                       </td>
                     </tr>
@@ -324,7 +332,7 @@ export default function Dashboard() {
               </h3>
               <p className="text-[11px] text-slate-400">Latest day book transactions</p>
             </div>
-            <Link to="/vouchers/daybook" className="text-xs font-bold text-blue-600 hover:underline">
+            <Link to="/erp/vouchers/daybook" className="text-xs font-bold text-blue-600 hover:underline">
               Day Book
             </Link>
           </div>

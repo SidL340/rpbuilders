@@ -20,6 +20,10 @@ rp-builders-server/data/*.db-wal
 rp-builders-server/data/*.db-shm
 rp-builders-server/data/backups/
 
+# Live CMS image uploads (keep folder)
+rp-builders-server/uploads/cms/*
+!rp-builders-server/uploads/cms/.gitkeep
+
 # Logs
 *.log
 npm-debug.log*

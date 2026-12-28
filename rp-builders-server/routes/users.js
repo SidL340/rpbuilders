@@ -42,6 +42,38 @@ router.post('/', authenticate, authorize('super_admin'), async (req, res) => {
   }
 });
 
+// GET /api/users/roles
+router.get('/roles', authenticate, authorize('super_admin', 'manager'), async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT id, role_name, role_label FROM roles ORDER BY id ASC');
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PUT /api/users/:id
+router.put('/:id', authenticate, authorize('super_admin'), async (req, res) => {
+  try {
+    const { name, email, phone, address, role_id, password } = req.body;
+    if (password) {
+      const hashed = await bcrypt.hash(password, 10);
+      await pool.query(
+        'UPDATE users SET name = ?, email = ?, phone = ?, address = ?, role_id = ?, password_hash = ? WHERE id = ?',
+        [name, email || null, phone || null, address || null, role_id, hashed, req.params.id]
+      );
+    } else {
+      await pool.query(
+        'UPDATE users SET name = ?, email = ?, phone = ?, address = ?, role_id = ? WHERE id = ?',
+        [name, email || null, phone || null, address || null, role_id, req.params.id]
+      );
+    }
+    res.json({ success: true, message: 'User updated successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // PUT /api/users/:id/toggle-active
 router.put('/:id/toggle-active', authenticate, authorize('super_admin'), async (req, res) => {
   try {

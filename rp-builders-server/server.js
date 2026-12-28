@@ -34,9 +34,9 @@ app.use('/api/dashboard',  require('./routes/dashboard'));
 app.use('/api/accounts',   require('./routes/accounts'));
 app.use('/api/users',      require('./routes/users'));
 app.use('/api/settings',   require('./routes/settings'));
+app.use('/api/cms',        require('./routes/cms'));
 
 // ─── Serve Frontend & Static ───────────────────────────────────
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ─── Health Check ─────────────────────────────────────────────
@@ -71,13 +71,7 @@ app.use((err, req, res, next) => {
 // ─── Start ───────────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`
-  ╔══════════════════════════════════════════╗
-  ║   R.P. Builders Pvt Ltd — Server        ║
-  ║   Running on http://localhost:${PORT}       ║
-  ║   LAN Access: http://<YOUR-IP>:${PORT}    ║
-  ╚══════════════════════════════════════════╝
-  `);
+  console.log(`R.P. Builders Pvt Ltd (Website + CMS + ERP) running on http://localhost:${PORT}`);
 });
 
 module.exports = app;

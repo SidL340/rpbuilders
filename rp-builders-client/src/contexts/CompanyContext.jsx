@@ -6,10 +6,10 @@ const CompanyContext = createContext(null);
 const DEFAULT_COMPANY = {
   company_name: 'R.P. BUILDERS PVT. LTD.',
   company_name_np: 'आर. पी. विल्डर्स प्रा. लि.',
-  company_address: 'Kathmandu, Nepal',
-  company_phone: '01-4444444',
-  company_email: 'info@rpbuilders.com',
-  company_pan: '601234567',
+  company_address: 'Chandranigahapur, Rautahat, Madhesh Province, Nepal',
+  company_phone: '',
+  company_email: '',
+  company_pan: '',
   company_logo_data: '/logo.png',
 };
 

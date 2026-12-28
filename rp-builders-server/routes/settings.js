@@ -37,7 +37,20 @@ router.put('/company', authenticate, authorize('super_admin'), async (req, res) 
       ]
     );
 
-    res.json({ success: true, message: 'Settings updated successfully' });
+    // Keep CMS Master Profile synced with ERP company_settings
+    await pool.query(
+      `UPDATE cms_settings SET
+        brand_name = ?, brand_name_np = ?, address = ?, phone = ?, email = ?, pan_no = ?,
+        logo_url = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE logo_url END,
+        updated_at = NOW()
+       WHERE id = 1`,
+      [
+        company_name, company_name_np, company_address, company_phone, company_email, company_pan,
+        company_logo_data, company_logo_data, company_logo_data
+      ]
+    ).catch(() => {});
+
+    res.json({ success: true, message: 'Settings updated & synced with Website CMS!' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -61,6 +74,12 @@ router.get('/fiscal-year', authenticate, (req, res) => {
 // GET /api/settings/backups - List all backups
 router.get('/backups', authenticate, (req, res) => {
   try {
+    if (pool.isCloud) {
+      return res.json({
+        success: true,
+        data: { backups: [], note: 'Using MySQL on Hostinger. Manage scheduled database backups inside Hostinger hPanel → Databases / Backups.' }
+      });
+    }
     const data = backupService.listBackups();
     res.json({ success: true, data });
   } catch (error) {
@@ -71,6 +90,12 @@ router.get('/backups', authenticate, (req, res) => {
 // POST /api/settings/backups/create - Trigger manual backup
 router.post('/backups/create', authenticate, async (req, res) => {
   try {
+    if (pool.isCloud || !pool.rawDb) {
+      return res.status(400).json({
+        success: false,
+        message: 'On Hostinger MySQL hosting, please export/backup your database from hPanel → phpMyAdmin → Export or Hostinger Backups.'
+      });
+    }
     const result = await backupService.createBackup(pool.rawDb, 'manual');
     res.json({
       success: true,
@@ -119,7 +144,7 @@ router.get('/version', authenticate, async (req, res) => {
         developer: 'Nirmala Tech Innovations Pvt. Ltd.',
         developerContact: 'Kathmandu, Nepal',
         buildDate: '2083-05-14 (2026-09-14 AD)',
-        databaseEngine: 'SQLite WAL Embedded (Local Hard-Disk)',
+        databaseEngine: pool.isCloud ? 'MySQL (Hostinger All-in-One)' : 'SQLite WAL Embedded',
         migrations: migrations || [],
         latestVersion: '1.0.0',
         isUpToDate: true,

@@ -179,7 +179,7 @@ export default function VoucherList() {
           <p className="text-xs text-slate-500">Full searchable transaction audit log across all construction sites</p>
         </div>
         <Link
-          to="/vouchers/new"
+          to="/erp/vouchers/new"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/20 transition"
         >
           <PlusCircle className="w-4 h-4" />

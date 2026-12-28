@@ -46,25 +46,32 @@ export default function Topbar({ onToggleSidebar }) {
         </div>
       </div>
 
-      {/* Right: Quick Entry + Developer Badge + User + Logout */}
-      <div className="flex items-center gap-3">
+      {/* Right: Mode Switch + Quick Entry + User + Logout */}
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        {/* ERP / CMS Workspace Mode Toggle */}
+        <div className="hidden xl:inline-flex items-center bg-slate-100 border border-slate-200 rounded-xl p-0.5 text-[11px] font-extrabold">
+          <span className="px-3 py-1 rounded-lg bg-[#1D4ED8] text-white">ERP</span>
+          <Link to="/cms" className="px-3 py-1 rounded-lg text-slate-600 hover:text-[#0B0F17] transition">
+            Website CMS
+          </Link>
+        </div>
+
         {/* Quick New Entry Button */}
         <Link
-          to="/vouchers/entry"
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-sm shadow-blue-500/20 transition cursor-pointer"
+          to="/erp/vouchers/entry"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1D4ED8] hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-sm shadow-blue-500/20 transition cursor-pointer"
         >
           <PlusCircle className="w-4 h-4" />
           <span>दैनिक इन्ट्री</span>
         </Link>
 
-        {/* Check Update Button */}
+        {/* Live Website Link */}
         <Link
-          to="/settings?tab=updates"
-          title="Check for Software Updates"
-          className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-slate-200 transition"
+          to="/"
+          title="Open Public Construction Website"
+          className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#C88A2E] bg-slate-50 hover:bg-amber-50 px-3 py-1.5 rounded-xl border border-slate-200 transition"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
-          <span>अपडेट चेक (Updates)</span>
+          <span>Live Site ↗</span>
         </Link>
 
         {/* User Info */}

@@ -411,7 +411,7 @@ export default function VoucherEntry() {
 
           <button
             type="button"
-            onClick={() => navigate('/vouchers/daybook')}
+            onClick={() => navigate('/erp/vouchers/daybook')}
             className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-2xl text-xs font-bold transition cursor-pointer"
           >
             <Receipt className="w-4 h-4 text-blue-600" />

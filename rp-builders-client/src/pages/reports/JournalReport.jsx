@@ -103,7 +103,7 @@ export default function JournalReport() {
           </button>
 
           <Link
-            to="/vouchers/entry"
+            to="/erp/vouchers/entry"
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl text-xs font-bold shadow-md shadow-blue-500/20 transition cursor-pointer"
           >
             <PlusCircle className="w-4 h-4" />

@@ -177,6 +177,7 @@ export const accountsAPI = {
 // ─── Users ─────────────────────────────────────────────
 export const usersAPI = {
   getAll:       () => api.get('/users'),
+  getRoles:     () => api.get('/users/roles'),
   create:       (data)  => api.post('/users', data),
   update:       (id, d) => api.put(`/users/${id}`, d),
   toggleActive: (id)    => api.put(`/users/${id}/toggle-active`),
@@ -193,5 +194,64 @@ export const settingsAPI = {
   getVersion:    () => api.get('/settings/version'),
   checkUpdate:   () => api.post('/settings/check-update'),
   applyPatch:    (data) => api.post('/settings/apply-patch', data),
+};
+
+// ─── Website CMS ───────────────────────────────────────
+export const cmsAPI = {
+  // Public
+  getPublic:      () => api.get('/cms/public'),
+  submitInquiry:  (data) => api.post('/cms/inquiries', data),
+
+  // Admin
+  getOverview:    () => api.get('/cms/admin/overview'),
+  getSettings:    () => api.get('/cms/admin/settings'),
+  updateSettings: (data) => api.put('/cms/admin/settings', data),
+  getErpProjects: () => api.get('/cms/admin/erp-projects'),
+  uploadImage:    (file) => {
+    const fd = new FormData();
+    fd.append('image', file);
+    return api.post('/cms/admin/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+
+  // Services
+  getServices:    () => api.get('/cms/admin/services'),
+  createService:  (d) => api.post('/cms/admin/services', d),
+  updateService:  (id, d) => api.put(`/cms/admin/services/${id}`, d),
+  deleteService:  (id) => api.delete(`/cms/admin/services/${id}`),
+
+  // Portfolio Projects
+  getProjects:    () => api.get('/cms/admin/projects'),
+  createProject:  (d) => api.post('/cms/admin/projects', d),
+  updateProject:  (id, d) => api.put(`/cms/admin/projects/${id}`, d),
+  deleteProject:  (id) => api.delete(`/cms/admin/projects/${id}`),
+
+  // Equipment
+  getEquipment:    () => api.get('/cms/admin/equipment'),
+  createEquipment: (d) => api.post('/cms/admin/equipment', d),
+  updateEquipment: (id, d) => api.put(`/cms/admin/equipment/${id}`, d),
+  deleteEquipment: (id) => api.delete(`/cms/admin/equipment/${id}`),
+
+  // Team
+  getTeam:    () => api.get('/cms/admin/team'),
+  createTeam: (d) => api.post('/cms/admin/team', d),
+  updateTeam: (id, d) => api.put(`/cms/admin/team/${id}`, d),
+  deleteTeam: (id) => api.delete(`/cms/admin/team/${id}`),
+
+  // Testimonials
+  getTestimonials:    () => api.get('/cms/admin/testimonials'),
+  createTestimonial:  (d) => api.post('/cms/admin/testimonials', d),
+  updateTestimonial:  (id, d) => api.put(`/cms/admin/testimonials/${id}`, d),
+  deleteTestimonial:  (id) => api.delete(`/cms/admin/testimonials/${id}`),
+
+  // Notices
+  getNotices:    () => api.get('/cms/admin/notices'),
+  createNotice:  (d) => api.post('/cms/admin/notices', d),
+  updateNotice:  (id, d) => api.put(`/cms/admin/notices/${id}`, d),
+  deleteNotice:  (id) => api.delete(`/cms/admin/notices/${id}`),
+
+  // Inquiries Inbox
+  getInquiries:    () => api.get('/cms/admin/inquiries'),
+  updateInquiry:   (id, d) => api.put(`/cms/admin/inquiries/${id}`, d),
+  deleteInquiry:   (id) => api.delete(`/cms/admin/inquiries/${id}`),
 };
 

@@ -107,7 +107,7 @@ export default function LabourEntry() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link
-            to="/employees"
+            to="/erp/employees"
             className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition"
           >
             <ArrowLeft className="w-4 h-4" />
