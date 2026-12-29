@@ -28,8 +28,8 @@ api.interceptors.response.use(
   res => res,
   err => {
     if (err.response?.status === 401) {
-      const isLogin = err.config?.url?.includes('/auth/login');
-      if (!isLogin) {
+      const isAuthFlow = err.config?.url?.includes('/auth/login') || err.config?.url?.includes('/auth/2fa/verify-login');
+      if (!isAuthFlow) {
         localStorage.removeItem('rp_token');
         localStorage.removeItem('rp_user');
         if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
@@ -43,12 +43,20 @@ api.interceptors.response.use(
 
 export default api;
 
-// ─── Auth ─────────────────────────────────────────────
+// ─── Auth & 2FA ───────────────────────────────────────
 export const authAPI = {
-  login:          (data) => api.post('/auth/login', data),
-  logout:         ()     => api.post('/auth/logout'),
-  me:             ()     => api.get('/auth/me'),
-  changePassword: (data) => api.put('/auth/change-password', data),
+  setupStatus:        ()     => api.get('/auth/setup-status'),
+  setup:              (data) => api.post('/auth/setup', data),
+  login:              (data) => api.post('/auth/login', data),
+  verify2faLogin:     (data) => api.post('/auth/2fa/verify-login', data),
+  logout:             ()     => api.post('/auth/logout'),
+  me:                 ()     => api.get('/auth/me'),
+  changePassword:     (data) => api.put('/auth/change-password', data),
+  get2faStatus:       ()     => api.get('/auth/2fa/status'),
+  setup2fa:           ()     => api.post('/auth/2fa/setup'),
+  enable2fa:          (data) => api.post('/auth/2fa/enable', data),
+  disable2fa:         (data) => api.post('/auth/2fa/disable', data),
+  regenerateRecovery: (data) => api.post('/auth/2fa/regenerate-recovery', data),
 };
 
 // ─── Projects ──────────────────────────────────────────

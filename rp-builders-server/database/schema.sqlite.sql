@@ -60,16 +60,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- Default admin user
-INSERT OR IGNORE INTO users (id, name, username, email, password_hash, role_id, phone)
-VALUES (
-  1,
-  'System Administrator',
-  'admin@rpbuilders',
-  'admin@rpbuilders.com',
-  '$2b$10$rARmz3xy2qLI7Lpa3zgxoeIwdso0PkCwbMzvff2KW88b2BPVs/bti', -- password: RPBUILDERS2026
-  1,
-  '9800000000'
-);
+-- First admin account is created securely via environment variables (INITIAL_ADMIN_*)
+-- or the one-time First-Run Setup screen (never hardcoded in source control).
 
 CREATE TABLE IF NOT EXISTS user_site_access (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

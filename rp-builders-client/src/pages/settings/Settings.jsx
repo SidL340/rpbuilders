@@ -27,6 +27,7 @@ import { useSearchParams } from 'react-router-dom';
 import { authAPI, settingsAPI } from '../../services/api';
 import { formatBSDate, adToBs } from '../../utils/nepaliDate';
 import { useCompany } from '../../contexts/CompanyContext';
+import { useAuth } from '../../contexts/AuthContext';
 import Loader from '../../components/ui/Loader';
 import Modal from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
@@ -35,7 +36,8 @@ export default function Settings() {
   const [searchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') || 'company';
   const { updateCompany } = useCompany();
-  const [activeTab, setActiveTab] = useState(initialTab); // 'company' | 'backup' | 'updates'
+  const { updateUser } = useAuth();
+  const [activeTab, setActiveTab] = useState(initialTab); // 'company' | 'security' | 'backup' | 'updates'
   const [form, setForm] = useState({
     company_name: '',
     company_name_np: '',
@@ -72,19 +74,30 @@ export default function Settings() {
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [changingPw, setChangingPw] = useState(false);
 
+  // Two-Factor Authenticator (TOTP) State
+  const [tfaStatus, setTfaStatus] = useState({ enabled: false, recovery_codes_remaining: 0 });
+  const [tfaSetup, setTfaSetup] = useState(null); // { qr_code, manual_key }
+  const [tfaVerifyCode, setTfaVerifyCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
+  const [tfaBusy, setTfaBusy] = useState(false);
+  const [disableForm, setDisableForm] = useState({ currentPassword: '', code: '' });
+  const [regenForm, setRegenForm] = useState({ currentPassword: '', code: '' });
+
   const loadData = async () => {
     try {
       setLoading(true);
-      const [cRes, fRes, bRes, vRes] = await Promise.all([
+      const [cRes, fRes, bRes, vRes, tfaRes] = await Promise.all([
         settingsAPI.getCompany(),
         settingsAPI.getFiscalYear(),
         settingsAPI.getBackups().catch(() => ({ data: { data: { backups: [] } } })),
-        settingsAPI.getVersion().catch(() => ({ data: { data: null } }))
+        settingsAPI.getVersion().catch(() => ({ data: { data: null } })),
+        authAPI.get2faStatus().catch(() => ({ data: { data: { enabled: false, recovery_codes_remaining: 0 } } })),
       ]);
       if (cRes.data.success) setForm(cRes.data.data);
       if (fRes.data.success) setFiscalYear(fRes.data.data);
       if (bRes.data?.data) setBackupData(bRes.data.data);
       if (vRes.data?.data) setVersionData(vRes.data.data);
+      if (tfaRes.data?.data) setTfaStatus(tfaRes.data.data);
     } catch (err) {
       toast.error('Failed to load settings');
     } finally {
@@ -99,6 +112,89 @@ export default function Settings() {
       setActiveTab(tab);
     }
   }, [searchParams]);
+
+  const handleStart2faSetup = async () => {
+    try {
+      setTfaBusy(true);
+      const res = await authAPI.setup2fa();
+      if (res.data?.success) {
+        setTfaSetup(res.data.data);
+        setTfaVerifyCode('');
+        setRecoveryCodes([]);
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to start 2FA setup');
+    } finally {
+      setTfaBusy(false);
+    }
+  };
+
+  const handleEnable2fa = async (e) => {
+    e.preventDefault();
+    try {
+      setTfaBusy(true);
+      const res = await authAPI.enable2fa({ code: tfaVerifyCode });
+      if (res.data?.success) {
+        const codes = res.data.data?.recovery_codes || [];
+        setRecoveryCodes(codes);
+        setTfaSetup(null);
+        setTfaVerifyCode('');
+        setTfaStatus({ enabled: true, recovery_codes_remaining: codes.length });
+        updateUser({ totp_enabled: true });
+        toast.success('2FA enabled! Save your 8 recovery codes somewhere safe.');
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Invalid 6-digit code');
+    } finally {
+      setTfaBusy(false);
+    }
+  };
+
+  const handleDisable2fa = async (e) => {
+    e.preventDefault();
+    try {
+      setTfaBusy(true);
+      const res = await authAPI.disable2fa(disableForm);
+      if (res.data?.success) {
+        setTfaStatus({ enabled: false, recovery_codes_remaining: 0 });
+        setDisableForm({ currentPassword: '', code: '' });
+        setRecoveryCodes([]);
+        updateUser({ totp_enabled: false });
+        toast.success('Two-Factor Authentication disabled.');
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to disable 2FA');
+    } finally {
+      setTfaBusy(false);
+    }
+  };
+
+  const handleRegenRecovery = async (e) => {
+    e.preventDefault();
+    try {
+      setTfaBusy(true);
+      const res = await authAPI.regenerateRecovery(regenForm);
+      if (res.data?.success) {
+        const codes = res.data.data?.recovery_codes || [];
+        setRecoveryCodes(codes);
+        setTfaStatus(prev => ({ ...prev, recovery_codes_remaining: codes.length }));
+        setRegenForm({ currentPassword: '', code: '' });
+        toast.success('New recovery codes generated. Save them now!');
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to regenerate codes');
+    } finally {
+      setTfaBusy(false);
+    }
+  };
+
+  const downloadRecoveryCodes = () => {
+    const content = `R.P. Builders ERP — 2FA Recovery Codes (Single Use)\nGenerated: ${new Date().toISOString()}\n\n${recoveryCodes.join('\n')}\n\nKeep these offline in a safe place. Each code can only be used once.`;
+    const a = document.createElement('a');
+    a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(content);
+    a.download = 'rp-builders-2fa-recovery-codes.txt';
+    a.click();
+  };
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
@@ -281,7 +377,7 @@ export default function Settings() {
             }`}
           >
             <KeyRound className="w-3.5 h-3.5 text-amber-600" />
-            <span>पासवर्ड</span>
+            <span>सुरक्षा / 2FA</span>
           </button>
           <button
             onClick={() => setActiveTab('backup')}
@@ -491,63 +587,166 @@ export default function Settings() {
         </div>
       )}
 
-      {/* Tab: Change Password / Account Security */}
+      {/* Tab: Security, Change Password & Two-Factor Authenticator */}
       {activeTab === 'security' && (
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 sm:p-8 max-w-xl">
-          <div className="border-b border-slate-100 pb-4 mb-5">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-amber-600" />
-              <span>Change Account Password (पासवर्ड परिवर्तन गर्नुहोस्)</span>
-            </h3>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Update your login password immediately after deploying to Hostinger to keep your ERP and CMS secure.
-            </p>
+        <div className="space-y-6">
+          {/* Two-Factor Authenticator Card */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 sm:p-8 space-y-5 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-emerald-600" />
+                  <span>Two-Factor Authenticator (2FA — Google / Microsoft Authenticator)</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Adds a mandatory 6-digit phone code after your password on every admin login. Works offline with no SMS fees.
+                </p>
+              </div>
+              <span className={`px-3 py-1 rounded-full font-extrabold uppercase text-[10px] self-start ${
+                tfaStatus.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+              }`}>
+                {tfaStatus.enabled ? `Active · ${tfaStatus.recovery_codes_remaining} Recovery Codes` : 'Not Enabled'}
+              </span>
+            </div>
+
+            {/* One-Time Recovery Codes Banner */}
+            {recoveryCodes.length > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-amber-950 text-xs">Save These 8 Single-Use Recovery Codes Now (Shown Only Once!)</strong>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => { navigator.clipboard.writeText(recoveryCodes.join('\n')); toast.success('Copied recovery codes'); }} className="px-3 py-1 bg-white border border-amber-300 rounded-lg font-bold text-amber-900 cursor-pointer">Copy All</button>
+                    <button type="button" onClick={downloadRecoveryCodes} className="px-3 py-1 bg-amber-700 text-white rounded-lg font-bold cursor-pointer">Download .txt</button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono font-black text-slate-900">
+                  {recoveryCodes.map(c => (
+                    <div key={c} className="bg-white border border-amber-200 rounded-lg py-2 text-center tracking-wider">{c}</div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!tfaStatus.enabled ? (
+              !tfaSetup ? (
+                <button
+                  type="button"
+                  disabled={tfaBusy}
+                  onClick={handleStart2faSetup}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>{tfaBusy ? 'Generating...' : 'Enable Two-Factor Authenticator (2FA)'}</span>
+                </button>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-3">
+                    <div className="font-bold text-slate-800">1. Scan QR Code in Authenticator App</div>
+                    <img src={tfaSetup.qr_code} alt="2FA QR Code" className="w-48 h-48 mx-auto rounded-xl border border-slate-200 bg-white p-2" />
+                    <div className="text-[10px] text-slate-500">Or enter manual key:</div>
+                    <div className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-2 select-all tracking-wider">
+                      {tfaSetup.manual_key}
+                    </div>
+                  </div>
+                  <form onSubmit={handleEnable2fa} className="space-y-4">
+                    <div className="font-bold text-slate-800">2. Enter the 6-digit code shown on your phone to activate</div>
+                    <input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={tfaVerifyCode}
+                      onChange={(e) => setTfaVerifyCode(e.target.value)}
+                      placeholder="123456"
+                      className="w-full h-12 px-4 bg-slate-50 border border-slate-300 rounded-xl text-center font-mono text-lg font-black tracking-[0.25em]"
+                    />
+                    <div className="flex gap-2">
+                      <button type="submit" disabled={tfaBusy} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50">
+                        {tfaBusy ? 'Verifying...' : 'Verify & Activate 2FA'}
+                      </button>
+                      <button type="button" onClick={() => setTfaSetup(null)} className="px-4 py-2.5 border border-slate-200 rounded-xl font-bold text-slate-600 cursor-pointer">
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <form onSubmit={handleRegenRecovery} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                  <div className="font-bold text-slate-800">Regenerate Recovery Codes</div>
+                  <input type="password" required placeholder="Current Password" value={regenForm.currentPassword} onChange={(e) => setRegenForm({ ...regenForm, currentPassword: e.target.value })} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl" />
+                  <input type="text" required maxLength={6} placeholder="6-digit Authenticator Code" value={regenForm.code} onChange={(e) => setRegenForm({ ...regenForm, code: e.target.value })} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono" />
+                  <button type="submit" disabled={tfaBusy} className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl cursor-pointer">Generate New 8 Codes</button>
+                </form>
+
+                <form onSubmit={handleDisable2fa} className="p-4 bg-red-50 border border-red-200 rounded-2xl space-y-3">
+                  <div className="font-bold text-red-900">Disable 2FA</div>
+                  <input type="password" required placeholder="Current Password" value={disableForm.currentPassword} onChange={(e) => setDisableForm({ ...disableForm, currentPassword: e.target.value })} className="w-full px-3 py-2 bg-white border border-red-200 rounded-xl" />
+                  <input type="text" required maxLength={12} placeholder="6-digit or Recovery Code" value={disableForm.code} onChange={(e) => setDisableForm({ ...disableForm, code: e.target.value })} className="w-full px-3 py-2 bg-white border border-red-200 rounded-xl font-mono" />
+                  <button type="submit" disabled={tfaBusy} className="w-full py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl cursor-pointer">Disable Two-Factor Auth</button>
+                </form>
+              </div>
+            )}
           </div>
-          <form onSubmit={handleChangePassword} className="space-y-4 text-xs">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Current Password *</label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={pwForm.currentPassword}
-                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-              />
+
+          {/* Change Password Card */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 sm:p-8 max-w-xl">
+            <div className="border-b border-slate-100 pb-4 mb-5">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-amber-600" />
+                <span>Change Account Password (पासवर्ड परिवर्तन गर्नुहोस्)</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Update your login password immediately to keep your ERP and CMS secure.
+              </p>
             </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">New Password * (minimum 8 characters)</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={pwForm.newPassword}
-                onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Confirm New Password *</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={pwForm.confirmPassword}
-                onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={changingPw}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-sm transition cursor-pointer disabled:opacity-50"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>{changingPw ? 'Updating Password...' : 'Update Password'}</span>
-            </button>
-          </form>
+            <form onSubmit={handleChangePassword} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Current Password *</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">New Password * (minimum 8 characters)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Confirm New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={pwForm.confirmPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={changingPw}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-sm transition cursor-pointer disabled:opacity-50"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{changingPw ? 'Updating Password...' : 'Update Password'}</span>
+              </button>
+            </form>
+          </div>
         </div>
       )}
 

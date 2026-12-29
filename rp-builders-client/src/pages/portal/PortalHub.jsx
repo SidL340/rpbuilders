@@ -252,11 +252,23 @@ export default function PortalHub() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#E5E1D8] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
-          <span>
-            <strong className="text-[#0B0F17]">Shared Brand Sync:</strong> Updating Logo, Name, Address, Phone or PAN in Website CMS automatically updates ERP A4 print letterheads.
-          </span>
-          <span className="text-emerald-700 font-bold shrink-0">● Single Database Active</span>
+        <div className="space-y-4">
+          {user?.role === 'super_admin' && !user?.totp_enabled && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950">
+              <span>
+                <strong>Security Recommended:</strong> Protect your Super Admin account with <strong>Two-Factor Authenticator (2FA)</strong> (Google / Microsoft Authenticator).
+              </span>
+              <Link to="/erp/settings?tab=security" className="px-3.5 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-lg whitespace-nowrap self-start sm:self-auto">
+                Enable 2FA Now
+              </Link>
+            </div>
+          )}
+          <div className="bg-white border border-[#E5E1D8] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+            <span>
+              <strong className="text-[#0B0F17]">Shared Brand Sync:</strong> Updating Logo, Name, Address, Phone or PAN in Website CMS automatically updates ERP A4 print letterheads.
+            </span>
+            <span className="text-emerald-700 font-bold shrink-0">● Single Database Active</span>
+          </div>
         </div>
       </main>
     </div>

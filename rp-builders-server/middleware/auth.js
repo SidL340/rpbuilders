@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../utils/security');
 require('dotenv').config();
 
 const authenticate = (req, res, next) => {
@@ -8,7 +9,11 @@ const authenticate = (req, res, next) => {
   }
   const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'rp_builders_secret_key');
+    const decoded = jwt.verify(token, getJwtSecret());
+    // Reject short-lived 2FA pre-auth tokens on every normal API route
+    if (decoded.purpose === '2fa_verify') {
+      return res.status(401).json({ success: false, message: 'Two-factor verification is required.' });
+    }
     req.user = decoded;
     next();
   } catch (err) {

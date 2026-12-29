@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompany } from '../../contexts/CompanyContext';
-import { Lock, User, ArrowRight, ArrowLeft, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { authAPI } from '../../services/api';
+import { Lock, User, ArrowRight, ArrowLeft, ShieldCheck, Eye, EyeOff, KeyRound, Smartphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
@@ -10,9 +11,25 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+
+  // Two-Factor Auth Step 2
+  const [tempToken, setTempToken] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+
+  // One-Time First-Run Setup (ONLY when DB has zero users!)
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [setupForm, setSetupForm] = useState({ name: '', username: '', email: '', password: '', confirmPassword: '' });
+
+  const { login, verify2fa } = useAuth();
   const { company } = useCompany();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    authAPI.setupStatus()
+      .then((res) => { if (res.data?.data?.needs_setup) setNeedsSetup(true); })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,10 +48,67 @@ export default function LoginPage() {
         toast.error(res?.message || 'Invalid username or password');
         return;
       }
+      if (res.requires_2fa && res.temp_token) {
+        setTempToken(res.temp_token);
+        setOtpCode('');
+        setUseRecovery(false);
+        toast.success('Password verified! Enter your 6-digit Authenticator code.');
+        return;
+      }
       toast.success('Welcome to R.P. Builders Portal!');
       navigate('/portal', { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.message || err?.message || 'Invalid username or password');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify2fa = async (e) => {
+    e.preventDefault();
+    const clean = String(otpCode || '').trim();
+    if (!clean) return toast.error(useRecovery ? 'Enter a recovery code' : 'Enter the 6-digit code');
+    try {
+      setLoading(true);
+      const res = await verify2fa(tempToken, clean);
+      if (!res.success) {
+        toast.error(res.message || 'Invalid verification code');
+        return;
+      }
+      if (res.used_recovery_code) {
+        toast(`Signed in with recovery code (${res.recovery_codes_remaining} left).`, { icon: '⚠️' });
+      } else {
+        toast.success('Two-factor login successful!');
+      }
+      navigate('/portal', { replace: true });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFirstRunSetup = async (e) => {
+    e.preventDefault();
+    if (!setupForm.username.trim() || setupForm.password.length < 8) {
+      return toast.error('Username and password (minimum 8 characters) are required');
+    }
+    if (setupForm.password !== setupForm.confirmPassword) {
+      return toast.error('Passwords do not match');
+    }
+    try {
+      setLoading(true);
+      const res = await authAPI.setup({
+        name: setupForm.name || 'Administrator',
+        username: setupForm.username.trim(),
+        email: setupForm.email.trim(),
+        password: setupForm.password,
+      });
+      if (res.data?.success) {
+        toast.success('Admin account created! Sign in now and enable 2FA.');
+        setNeedsSetup(false);
+        setSetupForm({ name: '', username: '', email: '', password: '', confirmPassword: '' });
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Setup failed');
     } finally {
       setLoading(false);
     }
@@ -132,80 +206,165 @@ export default function LoginPage() {
         </div>
 
         <div className="max-w-md w-full mx-auto my-10">
-          <div className="mb-8">
-            <div className="text-[11px] font-extrabold tracking-[0.14em] uppercase text-[#C88A2E]">
-              Staff Access Only
-            </div>
-            <h2 className="text-3xl font-extrabold text-[#0B0F17] tracking-tight mt-1.5">
-              Sign in to Portal
-            </h2>
-            <p className="text-sm text-slate-500 mt-2">
-              Enter your authorized credentials to open the ERP Accounting &amp; Website CMS.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                Username or Email
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck="false"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter your username"
-                  className="w-full h-12 pl-10 pr-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17] focus:bg-white transition"
-                />
+          {needsSetup ? (
+            <>
+              <div className="mb-7">
+                <div className="text-[11px] font-extrabold tracking-[0.14em] uppercase text-emerald-700">
+                  One-Time Initialization
+                </div>
+                <h2 className="text-3xl font-extrabold text-[#0B0F17] tracking-tight mt-1.5">
+                  Create Admin Account
+                </h2>
+                <p className="text-sm text-slate-500 mt-2">
+                  No users exist yet. Create your private administrator login (this screen locks permanently afterward).
+                </p>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full h-12 pl-10 pr-12 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17] focus:bg-white transition"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              <form onSubmit={handleFirstRunSetup} className="space-y-3.5 text-sm">
+                <input type="text" required placeholder="Full Name" value={setupForm.name} onChange={(e) => setSetupForm({ ...setupForm, name: e.target.value })} className="w-full h-11 px-4 bg-slate-50 border border-slate-300 rounded-xl" />
+                <input type="text" required placeholder="Admin Username" value={setupForm.username} onChange={(e) => setSetupForm({ ...setupForm, username: e.target.value })} className="w-full h-11 px-4 bg-slate-50 border border-slate-300 rounded-xl" />
+                <input type="email" placeholder="Email (optional)" value={setupForm.email} onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })} className="w-full h-11 px-4 bg-slate-50 border border-slate-300 rounded-xl" />
+                <input type="password" required minLength={8} placeholder="Password (min 8 chars)" value={setupForm.password} onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })} className="w-full h-11 px-4 bg-slate-50 border border-slate-300 rounded-xl" />
+                <input type="password" required minLength={8} placeholder="Confirm Password" value={setupForm.confirmPassword} onChange={(e) => setSetupForm({ ...setupForm, confirmPassword: e.target.value })} className="w-full h-11 px-4 bg-slate-50 border border-slate-300 rounded-xl" />
+                <button type="submit" disabled={loading} className="w-full h-12 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50">
+                  {loading ? 'Creating...' : 'Create Administrator & Lock Setup'}
                 </button>
+              </form>
+            </>
+          ) : tempToken ? (
+            <>
+              <div className="mb-8">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.14em] uppercase text-emerald-700">
+                  <Smartphone className="w-4 h-4" />
+                  Two-Factor Authentication
+                </div>
+                <h2 className="text-3xl font-extrabold text-[#0B0F17] tracking-tight mt-1.5">
+                  {useRecovery ? 'Enter Recovery Code' : 'Authenticator Code'}
+                </h2>
+                <p className="text-sm text-slate-500 mt-2">
+                  {useRecovery
+                    ? 'Enter one of your unused 8-character recovery codes (XXXX-XXXX).'
+                    : 'Open Google Authenticator, Microsoft Authenticator, or Authy and enter the 6-digit code.'}
+                </p>
               </div>
-            </div>
+              <form onSubmit={handleVerify2fa} className="space-y-4">
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    autoComplete="one-time-code"
+                    inputMode={useRecovery ? 'text' : 'numeric'}
+                    maxLength={useRecovery ? 12 : 6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder={useRecovery ? 'XXXX-XXXX' : '123456'}
+                    className="w-full h-14 pl-10 pr-4 bg-slate-50 border border-slate-300 rounded-xl text-center text-xl font-mono font-extrabold tracking-[0.25em] text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-700 focus:bg-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 bg-[#0B0F17] hover:bg-[#192233] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <span>{loading ? 'Verifying...' : 'Verify & Open Portal'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <div className="flex items-center justify-between text-xs pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setUseRecovery(v => !v); setOtpCode(''); }}
+                    className="font-bold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    {useRecovery ? 'Use 6-digit Authenticator app' : 'Use a Recovery Code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setTempToken(''); setOtpCode(''); setPassword(''); }}
+                    className="font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancel &amp; Back
+                  </button>
+                </div>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="mb-8">
+                <div className="text-[11px] font-extrabold tracking-[0.14em] uppercase text-[#C88A2E]">
+                  Staff Access Only
+                </div>
+                <h2 className="text-3xl font-extrabold text-[#0B0F17] tracking-tight mt-1.5">
+                  Sign in to Portal
+                </h2>
+                <p className="text-sm text-slate-500 mt-2">
+                  Enter your authorized credentials to open the ERP Accounting &amp; Website CMS.
+                </p>
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full h-12 mt-2 bg-[#0B0F17] hover:bg-[#192233] active:bg-black text-white font-bold text-sm rounded-xl shadow-lg shadow-slate-900/15 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
-            >
-              <span>{loading ? 'Authenticating...' : 'Sign In to Software Portal'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    Username or Email
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Enter your username"
+                      className="w-full h-12 pl-10 pr-4 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17] focus:bg-white transition"
+                    />
+                  </div>
+                </div>
 
-          <div className="mt-6 p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E1D8] text-xs text-slate-600 leading-relaxed">
-            <strong className="text-[#0B0F17]">Security Notice:</strong> Default credentials are
-            disabled and hidden. Role-based permissions govern access to ERP accounting and CMS editing.
-          </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full h-12 pl-10 pr-12 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17] focus:bg-white transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                      aria-label="Toggle password visibility"
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 mt-2 bg-[#0B0F17] hover:bg-[#192233] active:bg-black text-white font-bold text-sm rounded-xl shadow-lg shadow-slate-900/15 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <span>{loading ? 'Authenticating...' : 'Sign In to Software Portal'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+
+              <div className="mt-6 p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E1D8] text-xs text-slate-600 leading-relaxed">
+                <strong className="text-[#0B0F17]">Security Notice:</strong> Protected by rate limiting and optional Two-Factor Authenticator (2FA). Default credentials are never stored or shown.
+              </div>
+            </>
+          )}
         </div>
 
         <div className="text-center text-xs text-slate-400 pt-4 border-t border-slate-100">

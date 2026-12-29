@@ -5,7 +5,7 @@ const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
 const { exec } = require('child_process');
 
-const DEVELOPER_PASSCODE = '20110';
+const { verifyDeveloperPasscode } = require('../utils/security');
 const COMPANY_NAME = 'R.P. Builders Pvt. Ltd.';
 const DEVELOPER_NAME = 'Nirmala Tech Innovations Pvt. Ltd.';
 
@@ -37,9 +37,13 @@ async function promptPasscode() {
 }
 
 async function runInstallation() {
+  if (!process.env.DEVELOPER_PASSCODE) {
+    console.log('\n❌ [CONFIG REQUIRED] Set DEVELOPER_PASSCODE environment variable before running installer.');
+    process.exit(1);
+  }
   const enteredPasscode = await promptPasscode();
 
-  if (enteredPasscode !== DEVELOPER_PASSCODE) {
+  if (!verifyDeveloperPasscode(enteredPasscode)) {
     console.log('\n❌ [ACCESS DENIED] Invalid Developer Authentication Passcode!');
     console.log('Unauthorized installation attempt has been blocked.');
     console.log(`Please contact ${DEVELOPER_NAME} for a valid installation license.\n`);
@@ -77,13 +81,21 @@ async function runInstallation() {
 
     db.exec(sqlContent);
 
-    // Hash admin password
-    const hashedAdmin = bcrypt.hashSync('password', 10);
-    db.prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(hashedAdmin, 'admin');
+    // Prompt interactively for initial admin credentials (zero hardcoded defaults)
+    const rl2 = createInterface();
+    const ask = (q) => new Promise(res => rl2.question(q, ans => res(ans.trim())));
+    const adminUser = await ask('Create Admin Username: ');
+    const adminPass = await ask('Create Admin Password (min 8 chars): ');
+    rl2.close();
+    if (!adminUser || adminPass.length < 8) {
+      throw new Error('Admin username and password (min 8 characters) are required.');
+    }
+    const hashedAdmin = bcrypt.hashSync(adminPass, 10);
+    db.prepare('INSERT INTO users (name, username, password_hash, role_id, is_active) VALUES (?, ?, ?, 1, 1)').run('Administrator', adminUser, hashedAdmin);
 
     db.close();
-    console.log('      ✓ Created 30+ tables, views, and standard Nepal accounting rules');
-    console.log('      ✓ Default Admin account ready: admin / password');
+    console.log('      ✓ Created tables, views, and standard Nepal accounting rules');
+    console.log('      ✓ Administrator account created securely');
 
     console.log('[3/3] Finalizing Standalone Installation...');
 

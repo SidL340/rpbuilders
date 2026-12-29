@@ -50,6 +50,12 @@ async function ensureRealAccountingSchema(pool, isMySQL) {
   await ensureColumn(pool, isMySQL, 'projects', 'performance_bond_amount', 'DECIMAL(15,2) DEFAULT 0', 'NUMERIC DEFAULT 0');
   await ensureColumn(pool, isMySQL, 'projects', 'performance_bond_expiry_bs', 'VARCHAR(20) NULL', 'TEXT NULL');
 
+  // 3b. Two-Factor Authentication (RFC 6238 TOTP) & encrypted secret columns on users
+  await ensureColumn(pool, isMySQL, 'users', 'totp_enabled', 'TINYINT(1) DEFAULT 0', 'INTEGER DEFAULT 0');
+  await ensureColumn(pool, isMySQL, 'users', 'totp_secret', 'TEXT NULL', 'TEXT NULL');
+  await ensureColumn(pool, isMySQL, 'users', 'totp_temp_secret', 'TEXT NULL', 'TEXT NULL');
+  await ensureColumn(pool, isMySQL, 'users', 'totp_recovery_codes', 'TEXT NULL', 'TEXT NULL');
+
   // 4. Client Running Bills / IPC & Retention Receivable Register (PPA 2063 / NFRS 15)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS client_running_bills (

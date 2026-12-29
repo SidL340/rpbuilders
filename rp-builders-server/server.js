@@ -4,13 +4,34 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
 require('dotenv').config();
+const { createRateLimiter, getJwtSecret } = require('./utils/security');
+
+// Fail fast in production if JWT_SECRET is missing or weak
+if (process.env.NODE_ENV === 'production') {
+  getJwtSecret();
+}
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // Respect Hostinger reverse-proxy client IP
 
-// ─── Middleware ───────────────────────────────────────────────
+// ─── Instant Bot / Exploit Probe Blocker (cuts unnecessary traffic & avoids serving SPA) ───
+const BLOCKED_PROBE_REGEX = /^\/(wp-login\.php|wp-admin|wp-content|wp-includes|xmlrpc\.php|\.env|\.git|\.htaccess|phpmyadmin|pma|admin\.php|config\.php|vendor\/phpunit|cgi-bin|boaform|solr|actuator)/i;
+app.use((req, res, next) => {
+  if (BLOCKED_PROBE_REGEX.test(req.path)) {
+    return res.status(404).type('text/plain').send('Not Found');
+  }
+  next();
+});
+
+// ─── Security & Middleware ─────────────────────────────────────
 app.use(helmet({
   contentSecurityPolicy: false,
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  frameguard: { action: 'sameorigin' },
+  noSniff: true,
+  hsts: process.env.NODE_ENV === 'production' ? { maxAge: 15552000, includeSubDomains: true } : false,
 }));
 const corsOrigin = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
   ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
@@ -18,8 +39,31 @@ const corsOrigin = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev'));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// ─── Rate Limiters (Brute-force & Spam Bot Protection) ────────
+const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many login or verification attempts. Please wait 15 minutes and try again.',
+});
+const inquiryLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many inquiries submitted. Please try again later.',
+});
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 180,
+  message: 'Rate limit exceeded. Please slow down.',
+});
+
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/2fa/verify-login', authLimiter);
+app.use('/api/auth/setup', authLimiter);
+app.use('/api/cms/inquiries', inquiryLimiter);
+app.use('/api', apiLimiter);
 
 // ─── Routes ──────────────────────────────────────────────────
 app.use('/api/auth',       require('./routes/auth'));

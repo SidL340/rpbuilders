@@ -256,12 +256,27 @@ if (hasCloudMySQL) {
             await initConn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
             await initConn.end().catch(() => {});
           }
-          console.log('✅ MySQL ERP tables created and default admin seeded!');
+          console.log('✅ MySQL ERP tables created!');
         }
       } else {
-        // Rename legacy 'admin' username only (never overwrite a changed password)
-        await rawPool.query("UPDATE users SET username = ?, email = ? WHERE username = ?", ['admin@rpbuilders', 'admin@rpbuilders.com', 'admin']).catch(() => {});
         console.log('✅ MySQL ERP tables verified.');
+      }
+
+      // Optional env-based first admin bootstrap (ONLY if users table is completely empty — never hardcoded!)
+      const [userCntRows] = await rawPool.query('SELECT COUNT(*) AS cnt FROM users');
+      if (Number(userCntRows[0]?.cnt || 0) === 0) {
+        const initUser = process.env.INITIAL_ADMIN_USERNAME;
+        const initPass = process.env.INITIAL_ADMIN_PASSWORD;
+        if (initUser && initPass && String(initPass).length >= 8) {
+          const hash = bcrypt.hashSync(String(initPass), 10);
+          await rawPool.query(
+            'INSERT INTO users (name, username, email, password_hash, role_id, is_active) VALUES (?, ?, ?, ?, 1, 1)',
+            [process.env.INITIAL_ADMIN_NAME || 'Administrator', String(initUser).trim(), process.env.INITIAL_ADMIN_EMAIL || null, hash]
+          );
+          console.log('✅ Initial administrator created from environment variables.');
+        } else {
+          console.log('ℹ️ No users exist yet. Complete one-time First-Run Admin Setup at /login or set INITIAL_ADMIN_USERNAME & INITIAL_ADMIN_PASSWORD.');
+        }
       }
 
       // Run idempotent upgrades & refresh all reporting views on every boot
@@ -344,15 +359,26 @@ if (hasCloudMySQL) {
         if (fs.existsSync(schemaPath)) {
           const sql = fs.readFileSync(schemaPath, 'utf8');
           db.exec(sql);
-
-          const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-          db.prepare('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ? OR username = ?').run('admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin', 'admin@rpbuilders');
-          console.log('✅ SQLite database initialized successfully (admin@rpbuilders)!');
+          console.log('✅ SQLite schema initialized successfully.');
         }
-      } else {
-        // Ensure admin user is migrated to admin@rpbuilders
-        const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-        db.prepare('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ?').run('admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin');
+      }
+
+      // Optional env-based first admin bootstrap (ONLY if users table is empty — never hardcoded!)
+      const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get();
+      if (!userCount || Number(userCount.cnt) === 0) {
+        const initUser = process.env.INITIAL_ADMIN_USERNAME;
+        const initPass = process.env.INITIAL_ADMIN_PASSWORD;
+        if (initUser && initPass && String(initPass).length >= 8) {
+          const hash = bcrypt.hashSync(String(initPass), 10);
+          db.prepare('INSERT INTO users (name, username, email, password_hash, role_id, is_active) VALUES (?, ?, ?, ?, 1, 1)')
+            .run(process.env.INITIAL_ADMIN_NAME || 'Administrator', String(initUser).trim(), process.env.INITIAL_ADMIN_EMAIL || null, hash);
+          console.log('✅ Initial administrator created from environment variables.');
+        } else {
+          console.log('ℹ️ No users exist yet. Complete one-time First-Run Admin Setup at /login or set INITIAL_ADMIN_USERNAME & INITIAL_ADMIN_PASSWORD.');
+        }
+      }
+
+      if (tableCheck && tableCheck.count > 0) {
         // Always ensure missing columns exist unconditionally on startup
         const companyCols = db.prepare("PRAGMA table_info(company_settings)").all().map(c => c.name);
         if (!companyCols.includes('company_logo_data')) {

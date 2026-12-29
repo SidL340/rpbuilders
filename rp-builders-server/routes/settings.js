@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../config/database');
 const { authenticate, authorize } = require('../middleware/auth');
 const backupService = require('../services/backupService');
+const { verifyDeveloperPasscode } = require('../utils/security');
 
 // GET /api/settings/company (Public for app branding & login page)
 router.get('/company', async (req, res) => {
@@ -180,12 +181,12 @@ router.post('/check-update', authenticate, (req, res) => {
   }
 });
 
-// POST /api/settings/apply-patch - Apply developer patch (Requires Passcode 20110)
+// POST /api/settings/apply-patch - Apply developer patch (Requires DEVELOPER_PASSCODE env var)
 router.post('/apply-patch', authenticate, authorize('super_admin'), async (req, res) => {
   try {
     const { passcode, patchDescription } = req.body;
-    if (passcode !== '20110') {
-      return res.status(403).json({ success: false, message: 'Invalid Developer Authentication Passcode!' });
+    if (!verifyDeveloperPasscode(passcode)) {
+      return res.status(403).json({ success: false, message: 'Developer passcode is invalid or not configured in server environment.' });
     }
 
     // Record applied patch in schema_migrations

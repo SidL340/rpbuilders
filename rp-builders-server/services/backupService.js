@@ -1,9 +1,9 @@
 const path = require('path');
 const fs = require('fs');
+const { verifyDeveloperPasscode } = require('../utils/security');
 
 const BACKUP_DIR = path.join(__dirname, '../data/backups');
 const META_FILE = path.join(BACKUP_DIR, 'backup_meta.json');
-const DEVELOPER_PASSCODE = '20110';
 const MAX_BACKUPS_RETAINED = 5;
 
 // Ensure backup directory exists
@@ -137,14 +137,14 @@ function listBackups() {
 }
 
 /**
- * Restores database from a specific backup file (Protected by Developer Passcode 20110)
+ * Restores database from a specific backup file (Protected by DEVELOPER_PASSCODE env var)
  * @param {string} fileName
  * @param {string} passcode
  * @param {string} activeDbPath
  */
 function restoreBackup(fileName, passcode, activeDbPath) {
-  if (passcode !== DEVELOPER_PASSCODE) {
-    throw new Error('Invalid Developer Authentication Passcode! Access Denied.');
+  if (!verifyDeveloperPasscode(passcode)) {
+    throw new Error('Developer restoration passcode is invalid or not configured.');
   }
 
   const backupPath = path.join(BACKUP_DIR, fileName);
@@ -165,5 +165,4 @@ module.exports = {
   listBackups,
   restoreBackup,
   BACKUP_DIR,
-  DEVELOPER_PASSCODE,
 };
