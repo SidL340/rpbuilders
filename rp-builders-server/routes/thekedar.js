@@ -16,7 +16,10 @@ router.get('/work-orders', authenticate, async (req, res) => {
     let query = `
       SELECT wo.*, p.project_name, p.project_code,
              py.party_name AS thekedar_name, py.phone AS thekedar_phone, py.pan_no AS thekedar_pan,
-             wo.total_contract_amount - wo.total_paid AS balance_remaining
+             wo.total_contract_amount - COALESCE(wo.gross_billed, 0) AS balance_remaining,
+             COALESCE(wo.gross_billed, 0) AS gross_billed,
+             COALESCE(wo.retention_held, 0) AS retention_held,
+             COALESCE(wo.tds_deducted, 0) AS tds_deducted
       FROM thekedar_work_orders wo
       JOIN projects p ON wo.project_id = p.id
       JOIN parties py ON wo.thekedar_id = py.id
@@ -97,7 +100,10 @@ router.get('/work-orders/:id', authenticate, async (req, res) => {
     const [wo] = await pool.query(
       `SELECT wo.*, p.project_name, p.project_code,
               py.party_name AS thekedar_name, py.phone AS thekedar_phone, py.pan_no AS thekedar_pan,
-              wo.total_contract_amount - wo.total_paid AS balance_remaining
+              wo.total_contract_amount - COALESCE(wo.gross_billed, 0) AS balance_remaining,
+              COALESCE(wo.gross_billed, 0) AS gross_billed,
+              COALESCE(wo.retention_held, 0) AS retention_held,
+              COALESCE(wo.tds_deducted, 0) AS tds_deducted
        FROM thekedar_work_orders wo
        JOIN projects p ON wo.project_id = p.id
        JOIN parties py ON wo.thekedar_id = py.id
@@ -201,16 +207,21 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
     }
 
     const gross = parseFloat(gross_amount);
-    const ret = parseFloat(retention_amount || 0) || 0;
-    const tds = parseFloat(tds_amount || 0) || 0;
-    const advAdj = parseFloat(advance_adjusted || 0) || 0;
+    const ret = payment_type === 'retention_release' ? 0 : (parseFloat(retention_amount || 0) || 0);
+    const tds = payment_type === 'retention_release' ? 0 : (parseFloat(tds_amount || 0) || 0);
+    const advAdj = payment_type === 'retention_release' ? 0 : (parseFloat(advance_adjusted || 0) || 0);
     const net = Math.round((gross - ret - tds - advAdj) * 100) / 100;
     const tdsPct = gross > 0 ? Math.round((tds / gross) * 10000) / 100 : 0;
+
+    if (net < 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Deductions exceed gross bill amount' });
+    }
 
     const fiscalYear = calculateFiscalYear(payment_date_bs);
     const dateAd = toSqlDate(payment_date_ad);
 
-    // Create collision-free Voucher
+    // Create collision-free Voucher with exact Pre-VAT taxable, TDS, and Retention Payable fields
     const voucher_no = await generateNextVoucherNo(connection, 'payment', payment_date_bs);
     const [cat] = await connection.query("SELECT id FROM expense_categories WHERE code = 'STK'");
 
@@ -219,14 +230,16 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
         voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
         project_id, party_id, account_id, payment_mode,
         category_id, narration,
+        taxable_amount, vat_percent, vat_amount, retention_amount, tds_category,
         gross_amount, tds_percent, tds_amount, net_amount,
         bill_no, remarks, status, approved_by, approved_at, entered_by
-      ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?)`,
+      ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?)`,
       [
         voucher_no, payment_date_bs, dateAd, fiscalYear,
         wo[0].project_id, wo[0].thekedar_id, account_id, payment_mode,
         cat[0]?.id || null,
-        `Thekedar Payment (${payment_type}) - WO #${wo[0].work_order_no}: ${remarks || wo[0].work_description}`,
+        `Thekedar Payment (${payment_type.replace(/_/g, ' ')}) - WO #${wo[0].work_order_no}: ${remarks || wo[0].work_description}`,
+        gross, ret, payment_type === 'retention_release' ? 'retention_release' : 'thekedar_1.5',
         gross, tdsPct, tds, net,
         bill_no || null, remarks || null, req.user.id, req.user.id
       ]
@@ -248,16 +261,41 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
       ]
     );
 
-    // Update work order totals
-    await connection.query(
-      `UPDATE thekedar_work_orders SET
-        total_paid = total_paid + ?,
-        advance_paid = CASE WHEN advance_paid - ? > 0 THEN advance_paid - ? ELSE 0 END,
-        completion_percent = COALESCE(?, completion_percent),
-        status = CASE WHEN ? = 'final_bill' THEN 'completed' ELSE status END
-       WHERE id = ?`,
-      [net, advAdj, advAdj, work_completion_percent || null, payment_type, workOrderId]
-    );
+    // Real Nepal Subcontractor Accounting:
+    //  - running_bill / final_bill: increases gross_billed (contract settled!), retention_held (liability!), tds_deducted, total_paid (cash out), reduces advance_paid
+    //  - advance: increases advance_paid & total_paid (does NOT reduce unbilled contract scope!)
+    //  - retention_release: reduces retention_held liability & increases total_paid (does NOT double-count gross_billed!)
+    if (payment_type === 'advance') {
+      await connection.query(
+        `UPDATE thekedar_work_orders SET
+          advance_paid = advance_paid + ?,
+          total_paid = total_paid + ?,
+          tds_deducted = COALESCE(tds_deducted, 0) + ?
+         WHERE id = ?`,
+        [gross, net, tds, workOrderId]
+      );
+    } else if (payment_type === 'retention_release') {
+      await connection.query(
+        `UPDATE thekedar_work_orders SET
+          retention_held = CASE WHEN COALESCE(retention_held, 0) - ? > 0 THEN COALESCE(retention_held, 0) - ? ELSE 0 END,
+          total_paid = total_paid + ?
+         WHERE id = ?`,
+        [gross, gross, net, workOrderId]
+      );
+    } else {
+      await connection.query(
+        `UPDATE thekedar_work_orders SET
+          gross_billed = COALESCE(gross_billed, 0) + ?,
+          retention_held = COALESCE(retention_held, 0) + ?,
+          tds_deducted = COALESCE(tds_deducted, 0) + ?,
+          total_paid = total_paid + ?,
+          advance_paid = CASE WHEN advance_paid - ? > 0 THEN advance_paid - ? ELSE 0 END,
+          completion_percent = COALESCE(?, completion_percent),
+          status = CASE WHEN ? = 'final_bill' THEN 'completed' ELSE status END
+         WHERE id = ?`,
+        [gross, ret, tds, net, advAdj, advAdj, work_completion_percent || null, payment_type, workOrderId]
+      );
+    }
 
     // Update account balance
     await connection.query(
@@ -286,9 +324,12 @@ router.get('/statement', authenticate, async (req, res) => {
       SELECT py.id as thekedar_id, py.party_name, py.phone, py.pan_no,
              COUNT(wo.id) as total_contracts,
              COALESCE(SUM(wo.total_contract_amount), 0) as total_contract_value,
+             COALESCE(SUM(COALESCE(wo.gross_billed, 0)), 0) as total_gross_billed,
              COALESCE(SUM(wo.advance_paid), 0) as total_advance_holding,
+             COALESCE(SUM(COALESCE(wo.retention_held, 0)), 0) as total_retention_payable,
+             COALESCE(SUM(COALESCE(wo.tds_deducted, 0)), 0) as total_tds_deducted,
              COALESCE(SUM(wo.total_paid), 0) as total_amount_paid,
-             COALESCE(SUM(wo.total_contract_amount), 0) - COALESCE(SUM(wo.total_paid), 0) as balance_payable
+             COALESCE(SUM(wo.total_contract_amount), 0) - COALESCE(SUM(COALESCE(wo.gross_billed, 0)), 0) as balance_payable
       FROM parties py
       JOIN thekedar_work_orders wo ON py.id = wo.thekedar_id
       WHERE py.party_type = 'thekedar'

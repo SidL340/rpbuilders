@@ -29,6 +29,7 @@ app.use('/api/categories', require('./routes/categories'));
 app.use('/api/vouchers',   require('./routes/vouchers'));
 app.use('/api/funds',      require('./routes/funds'));
 app.use('/api/thekedar',   require('./routes/thekedar'));
+app.use('/api/billing',    require('./routes/billing'));
 app.use('/api/materials',  require('./routes/materials'));
 app.use('/api/employees',  require('./routes/employees'));
 app.use('/api/equipment',  require('./routes/equipment'));

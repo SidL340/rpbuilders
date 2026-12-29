@@ -21,7 +21,9 @@ import {
   X,
   Scale,
   Globe,
-  ArrowLeftRight
+  ArrowLeftRight,
+  FileSpreadsheet,
+  FileCheck2
 } from 'lucide-react';
 
 const NAV_GROUPS = [
@@ -51,6 +53,7 @@ const NAV_GROUPS = [
     title: 'Subcontract & Operations',
     items: [
       { to: '/erp/thekedar', label: 'Thekedar / Thekka (ठेकेदार)', icon: HardHat },
+      { to: '/erp/billing', label: 'Client Running Bills / IPC', icon: FileSpreadsheet, badge: 'PPA' },
       { to: '/erp/materials', label: 'Materials & Stock (सामग्री)', icon: Package },
       { to: '/erp/employees/labour', label: 'Daily Labour Wage (मजदुर)', icon: UserCheck },
       { to: '/erp/equipment', label: 'Machinery & Fuel (उपकरण)', icon: Truck },
@@ -70,6 +73,7 @@ const NAV_GROUPS = [
       { to: '/erp/reports/profit-loss', label: 'Project P&L (नाफा/नोक्सान)', icon: BarChart3 },
       { to: '/erp/reports/expenses', label: 'Expense Summary (खर्च विवरण)', icon: BarChart3 },
       { to: '/erp/reports/trial-balance', label: 'Trial Balance (सन्तुलन)', icon: BarChart3 },
+      { to: '/erp/reports/tax', label: 'TDS & VAT Register (कर विवरण)', icon: FileCheck2 },
       { to: '/erp/reports', label: 'All Reports Hub (सबै रिपोर्ट)', icon: BarChart3 },
     ]
   },

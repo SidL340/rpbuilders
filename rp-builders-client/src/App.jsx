@@ -22,6 +22,7 @@ import VoucherList    from './pages/vouchers/VoucherList';
 import DayBook        from './pages/vouchers/DayBook';
 import Thekedar       from './pages/thekedar/Thekedar';
 import ThekedarDetail from './pages/thekedar/ThekedarDetail';
+import RunningBills   from './pages/billing/RunningBills';
 import FundManagement from './pages/funds/FundManagement';
 import Materials      from './pages/materials/Materials';
 import MaterialStock  from './pages/materials/MaterialStock';
@@ -33,6 +34,7 @@ import ExpenseSummary from './pages/reports/ExpenseSummary';
 import ProfitLoss     from './pages/reports/ProfitLoss';
 import TrialBalance   from './pages/reports/TrialBalance';
 import JournalReport  from './pages/reports/JournalReport';
+import TaxRegister    from './pages/reports/TaxRegister';
 import Settings       from './pages/settings/Settings';
 import Users          from './pages/settings/Users';
 import NotFound       from './pages/NotFound';
@@ -101,6 +103,9 @@ export default function App() {
               <Route path="thekedar"             element={<Thekedar />} />
               <Route path="thekedar/:id"         element={<ThekedarDetail />} />
 
+              <Route path="billing"              element={<RunningBills />} />
+              <Route path="ipc"                  element={<RunningBills />} />
+
               <Route path="funds"                element={<FundManagement />} />
 
               <Route path="materials"            element={<Materials />} />
@@ -121,6 +126,7 @@ export default function App() {
               <Route path="reports/pnl"          element={<ProfitLoss />} />
               <Route path="reports/trial-balance" element={<TrialBalance />} />
               <Route path="reports/trial"        element={<TrialBalance />} />
+              <Route path="reports/tax"          element={<TaxRegister />} />
 
               <Route path="settings"             element={<Settings />} />
               <Route path="settings/users"       element={<Users />} />

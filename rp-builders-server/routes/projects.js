@@ -130,8 +130,13 @@ router.put('/:id', authenticate, async (req, res) => {
       partner_company_name, partner_company_address, rp_share_percent,
       partner_share_percent, start_date_bs, start_date_ad,
       expected_end_date_bs, expected_end_date_ad, actual_end_date_bs, actual_end_date_ad,
-      budget_total, status, description
+      budget_total, status, description,
+      dlp_months, retention_percent, mobilization_advance_percent,
+      vat_applicable, performance_bond_amount, performance_bond_expiry_bs
     } = req.body;
+
+    const [existingRows] = await pool.query('SELECT * FROM projects WHERE id = ?', [req.params.id]);
+    const ex = existingRows[0] || {};
 
     await pool.query(
       `UPDATE projects SET
@@ -141,16 +146,30 @@ router.put('/:id', authenticate, async (req, res) => {
         partner_company_name = ?, partner_company_address = ?, rp_share_percent = ?,
         partner_share_percent = ?, start_date_bs = ?, start_date_ad = ?,
         expected_end_date_bs = ?, expected_end_date_ad = ?, actual_end_date_bs = ?, actual_end_date_ad = ?,
-        budget_total = ?, status = ?, description = ?
+        budget_total = ?, status = ?, description = ?,
+        dlp_months = ?, retention_percent = ?, mobilization_advance_percent = ?,
+        vat_applicable = ?, performance_bond_amount = ?, performance_bond_expiry_bs = ?
       WHERE id = ?`,
       [
-        project_name, project_name_np, site_address, site_ward,
-        site_municipality, site_district, project_type, main_client_name,
-        main_client_phone, main_client_address, contract_value,
-        partner_company_name, partner_company_address, rp_share_percent,
-        partner_share_percent, start_date_bs, start_date_ad,
-        expected_end_date_bs, expected_end_date_ad, actual_end_date_bs, actual_end_date_ad,
-        budget_total, status, description, req.params.id
+        project_name ?? ex.project_name, project_name_np ?? ex.project_name_np,
+        site_address ?? ex.site_address, site_ward ?? ex.site_ward,
+        site_municipality ?? ex.site_municipality, site_district ?? ex.site_district,
+        project_type ?? ex.project_type, main_client_name ?? ex.main_client_name,
+        main_client_phone ?? ex.main_client_phone, main_client_address ?? ex.main_client_address,
+        contract_value ?? ex.contract_value, partner_company_name ?? ex.partner_company_name,
+        partner_company_address ?? ex.partner_company_address, rp_share_percent ?? ex.rp_share_percent,
+        partner_share_percent ?? ex.partner_share_percent, start_date_bs ?? ex.start_date_bs,
+        start_date_ad ?? ex.start_date_ad, expected_end_date_bs ?? ex.expected_end_date_bs,
+        expected_end_date_ad ?? ex.expected_end_date_ad, actual_end_date_bs ?? ex.actual_end_date_bs,
+        actual_end_date_ad ?? ex.actual_end_date_ad, budget_total ?? ex.budget_total,
+        status ?? ex.status, description ?? ex.description,
+        dlp_months !== undefined ? Number(dlp_months) : (ex.dlp_months ?? 12),
+        retention_percent !== undefined ? Number(retention_percent) : (ex.retention_percent ?? 5),
+        mobilization_advance_percent !== undefined ? Number(mobilization_advance_percent) : (ex.mobilization_advance_percent ?? 0),
+        vat_applicable !== undefined ? (vat_applicable ? 1 : 0) : (ex.vat_applicable ?? 1),
+        performance_bond_amount !== undefined ? Number(performance_bond_amount) : (ex.performance_bond_amount ?? 0),
+        performance_bond_expiry_bs !== undefined ? (performance_bond_expiry_bs || null) : (ex.performance_bond_expiry_bs ?? null),
+        req.params.id
       ]
     );
 

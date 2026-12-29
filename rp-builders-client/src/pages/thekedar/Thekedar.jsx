@@ -208,8 +208,9 @@ export default function Thekedar() {
                   <th className="py-3 px-4">Thekedar (ठेकेदार)</th>
                   <th className="py-3 px-4">Work Scope</th>
                   <th className="py-3 px-4 text-right">Contract Value</th>
-                  <th className="py-3 px-4 text-right">Paid So Far</th>
-                  <th className="py-3 px-4 text-right">Balance Due</th>
+                  <th className="py-3 px-4 text-right">Work Billed</th>
+                  <th className="py-3 px-4 text-right">Retention Held</th>
+                  <th className="py-3 px-4 text-right">Unbilled Scope</th>
                   <th className="py-3 px-4 text-center">Progress</th>
                   <th className="py-3 px-4 text-center">Actions</th>
                 </tr>
@@ -217,7 +218,9 @@ export default function Thekedar() {
               <tbody className="divide-y divide-slate-100">
                 {workOrders.map((wo) => {
                   const compPct = Math.round(wo.completion_percent || 0);
-                  const bal = parseFloat(wo.total_contract_amount) - parseFloat(wo.total_paid);
+                  const grossBilled = parseFloat(wo.gross_billed || 0);
+                  const retHeld = parseFloat(wo.retention_held || 0);
+                  const bal = parseFloat(wo.total_contract_amount) - grossBilled;
                   return (
                     <tr key={wo.id} className="hover:bg-slate-50/80 transition">
                       <td className="py-3 px-4 font-mono font-bold text-slate-800">{wo.work_order_no}</td>
@@ -230,7 +233,11 @@ export default function Thekedar() {
                         {formatNPR(wo.total_contract_amount)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600">
-                        {formatNPR(wo.total_paid)}
+                        <div>{formatNPR(grossBilled)}</div>
+                        <div className="text-[9px] text-slate-400">Cash: {formatNPR(wo.total_paid)}</div>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-bold text-amber-700">
+                        {formatNPR(retHeld)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-red-600">
                         {formatNPR(bal)}
@@ -247,12 +254,12 @@ export default function Thekedar() {
                         <div className="flex items-center justify-center gap-2">
                           <button
                             onClick={() => openPaymentModal(wo)}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition"
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer"
                           >
                             Pay Bill
                           </button>
                           <Link
-                            to={`/thekedar/${wo.id}`}
+                            to={`/erp/thekedar/${wo.id}`}
                             className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition"
                           >
                             History
@@ -265,7 +272,7 @@ export default function Thekedar() {
 
                 {workOrders.length === 0 && (
                   <tr>
-                    <td colSpan="9" className="py-12 text-center text-slate-400">
+                    <td colSpan="10" className="py-12 text-center text-slate-400">
                       No thekedar work orders found.
                     </td>
                   </tr>
@@ -484,12 +491,17 @@ export default function Thekedar() {
                 <label className="block font-bold text-slate-700 mb-1">Bill Type</label>
                 <select
                   value={payForm.payment_type}
-                  onChange={(e) => setPayForm({ ...payForm, payment_type: e.target.value })}
+                  onChange={(e) => setPayForm({
+                    ...payForm,
+                    payment_type: e.target.value,
+                    ...(e.target.value === 'retention_release' ? { retention_amount: '0', tds_amount: '0', advance_adjusted: '0' } : {})
+                  })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"
                 >
-                  <option value="running_bill">Running Bill (चलु बिल)</option>
-                  <option value="advance">Additional Advance (पेश्की)</option>
-                  <option value="final_bill">Final Bill (अन्तिम भुक्तान)</option>
+                  <option value="running_bill">Running Bill (चालु बिल)</option>
+                  <option value="advance">Mobilization Advance (पेश्की)</option>
+                  <option value="final_bill">Final Bill (अन्तिम बिल)</option>
+                  <option value="retention_release">Retention Release (धरौटी फिर्ता)</option>
                 </select>
               </div>
 
@@ -502,11 +514,19 @@ export default function Thekedar() {
                   value={payForm.gross_amount}
                   onChange={(e) => {
                     const g = parseFloat(e.target.value || 0);
-                    const tds = Math.round((g * (selectedWO.tds_percent || 1.5) / 100) * 100) / 100;
+                    const isRel = payForm.payment_type === 'retention_release';
+                    const isAdv = payForm.payment_type === 'advance';
+                    const tds = (!isRel && !isAdv && g > 50000)
+                      ? Math.round((g * (selectedWO.tds_percent || 1.5) / 100) * 100) / 100
+                      : (!isRel && !isAdv ? 0 : 0);
+                    const ret = (!isRel && !isAdv)
+                      ? Math.round((g * (selectedWO.retention_percent ?? 5) / 100) * 100) / 100
+                      : 0;
                     setPayForm({
                       ...payForm,
                       gross_amount: e.target.value,
-                      tds_amount: String(tds)
+                      tds_amount: String(tds),
+                      retention_amount: String(ret),
                     });
                   }}
                   placeholder="0.00"
@@ -515,9 +535,21 @@ export default function Thekedar() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">TDS Amount ({selectedWO.tds_percent}%)</label>
+                <label className="block font-bold text-slate-700 mb-1">Retention Payable ({selectedWO.retention_percent ?? 5}%)</label>
                 <input
                   type="number"
+                  step="any"
+                  value={payForm.retention_amount}
+                  onChange={(e) => setPayForm({ ...payForm, retention_amount: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">TDS Amount ({selectedWO.tds_percent || 1.5}%, &gt;50k)</label>
+                <input
+                  type="number"
+                  step="any"
                   value={payForm.tds_amount}
                   onChange={(e) => setPayForm({ ...payForm, tds_amount: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"

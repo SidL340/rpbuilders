@@ -26,6 +26,7 @@ import {
 import { vouchersAPI, projectsAPI, partiesAPI, categoriesAPI, accountsAPI } from '../../services/api';
 import { todayBS, todayAD, bsToAd, formatBSDate, getFiscalYear, getFiscalYearList, getFiscalYearDateRange, toNepaliDigits } from '../../utils/nepaliDate';
 import { formatNPR, amountInWords } from '../../utils/helpers';
+import { NEPAL_TDS_PRESETS, CLIENT_TDS_PRESETS, CONTRACT_TDS_THRESHOLD } from '../../utils/nepalTax';
 import { useCompany } from '../../contexts/CompanyContext';
 import Modal from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
@@ -73,7 +74,10 @@ export default function VoucherEntry() {
     category_id: '',
     narration: '',
     gross_amount: '',
+    vat_percent: '0',
     tds_percent: '0',
+    tds_category: 'none',
+    retention_amount: '0',
     payment_mode: 'cash',
     
     // Cash Audit Fields
@@ -159,11 +163,17 @@ export default function VoucherEntry() {
     return c.category_type !== 'income';
   });
 
-  // Calculations
-  const gross = parseFloat(formData.gross_amount) || 0;
+  // Real Nepal Tax Calculation (Finance Act 2082/83/84):
+  //   TDS MUST be computed strictly on Pre-VAT taxable_amount, NEVER on 13% VAT!
+  const taxableBase = parseFloat(formData.gross_amount) || 0;
+  const vatPct = parseFloat(formData.vat_percent) || 0;
+  const vatAmount = Math.round((taxableBase * vatPct / 100) * 100) / 100;
+  const gross = Math.round((taxableBase + vatAmount) * 100) / 100;
   const tdsPct = parseFloat(formData.tds_percent) || 0;
-  const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-  const netAmount = gross - tdsAmount;
+  const tdsAmount = Math.round((taxableBase * tdsPct / 100) * 100) / 100;
+  const retAmount = parseFloat(formData.retention_amount) || 0;
+  const netAmount = Math.round((gross - tdsAmount - retAmount) * 100) / 100;
+  const showTdsReminder = formData.voucher_type === 'payment' && taxableBase > CONTRACT_TDS_THRESHOLD && tdsPct === 0;
 
   const selectedProject = projects.find((p) => String(p.id) === String(formData.project_id));
   const selectedParty = parties.find((p) => String(p.id) === String(formData.party_id));
@@ -183,6 +193,10 @@ export default function VoucherEntry() {
         ...formData,
         fiscal_year: activeFiscalYear.label,
         voucher_date_ad: bsToAd(formData.voucher_date_bs) || todayAD(),
+        taxable_amount: taxableBase,
+        vat_percent: vatPct,
+        vat_amount: vatAmount,
+        retention_amount: retAmount,
         gross_amount: gross,
         tds_percent: tdsPct,
         tds_amount: tdsAmount,
@@ -236,11 +250,11 @@ export default function VoucherEntry() {
   const downloadSampleCSV = () => {
     const headers = 'Date_BS,Type,Project_Name,Category_Name,Party_Name,Account_Name,Gross_Amount,TDS_Percent,Narration,Bill_No,Payment_Mode';
     const sampleRows = [
-      '2081-05-10,payment,Pokhara Bridge Project,Cement,Shree Ram Hardware,Main Cash Account,45000,0,Purchase of 50 bags OPC cement,INV-102,cash',
-      '2081-06-15,receipt,Pokhara Bridge Project,Client Running Bill / Invoice Payment,Department of Roads,Global IME Bank A/C,250000,1.5,Running bill #01 payment received,RB-01,bank_transfer',
-      '2081-08-20,payment,Butwal Commercial Complex,Site Labour,Ram Bahadur Thekedar,Nabil Bank A/C,75000,1.5,Masonry labour running wage payment,V-401,bank_transfer',
-      '2080-11-12,payment,Head Office,Electricity & Utilities,Nepal Electricity Authority,Main Cash Account,12500,0,Office electricity bill payment,BILL-99,cash',
-      '2080-12-25,receipt,Head Office,Owner / Partner Capital Investment,Director Capital,Global IME Bank A/C,500000,0,Capital equity deposit for project launch,DEP-01,bank_transfer',
+      '2082-05-10,payment,Rautahat Road Project,Cement,Local Hardware Supplier,Main Cash,45000,0,Purchase of 50 bags OPC cement,INV-102,cash',
+      '2082-06-15,receipt,Rautahat Road Project,Client Running Bill / Invoice Payment,IDO / Municipal Office,Bank Account,250000,1.5,Running bill #01 payment received,RB-01,bank_transfer',
+      '2082-08-20,payment,Rautahat Bridge Project,Site Labour,Thekedar Partner,Bank Account,75000,1.5,Masonry running bill payment (Sec. 89 TDS),V-401,bank_transfer',
+      '2081-11-12,payment,Head Office,Electricity & Utilities,Nepal Electricity Authority,Main Cash,12500,0,Chandranigahapur office electricity bill,BILL-99,cash',
+      '2081-12-25,receipt,Head Office,Owner / Partner Capital Investment,Director Capital,Bank Account,500000,0,Capital equity deposit,DEP-01,bank_transfer',
     ];
     const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent([headers, ...sampleRows].join('\n'));
     const link = document.createElement('a');
@@ -595,12 +609,12 @@ export default function VoucherEntry() {
             </div>
           </div>
 
-          {/* 4. Amount, TDS & Net Payable */}
+          {/* 4. Pre-VAT Taxable Amount, 13% VAT, TDS (Pre-VAT), Retention & Net Payable */}
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label className="block text-xs font-black text-slate-900 mb-1">
-                  रकम (Gross Amount NPR) *
+                  करयोग्य रकम (Pre-VAT Amount) *
                 </label>
                 <input
                   ref={amountInputRef}
@@ -613,42 +627,104 @@ export default function VoucherEntry() {
                   className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-mono font-black text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                   required
                 />
-              </div>
-
-              {/* TDS Selector */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {formData.voucher_type === 'receipt'
-                    ? 'TDS कट्टी (TDS by Client)'
-                    : 'TDS करकट्टी (TDS Rate)'}
-                </label>
-                <select
-                  name="tds_percent"
-                  value={formData.tds_percent}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
-                >
-                  <option value="0">0% (कुनै करकट्टी छैन)</option>
-                  <option value="1.5">1.5% (ठेक्का / निर्माण TDS)</option>
-                  <option value="5">5% (परामर्श / सेवा TDS)</option>
-                  <option value="10">10% (घरभाडा TDS)</option>
-                  <option value="15">15% (कम्पनी अडिट / सेवा)</option>
-                </select>
-                {tdsAmount > 0 && (
-                  <p className="text-[10px] text-red-600 font-mono font-bold mt-1">
-                    TDS: -{formatNPR(tdsAmount)}
+                {vatAmount > 0 && (
+                  <p className="text-[10px] text-emerald-700 font-mono font-bold mt-1">
+                    Invoice Total: {formatNPR(gross)}
                   </p>
                 )}
               </div>
 
-              {/* Net Payable Display */}
+              {/* 13% VAT Selector */}
               <div>
-                <label className="block text-xs font-black text-blue-900 mb-1">
-                  {formData.voucher_type === 'receipt' ? 'खुद प्राप्त रकम (Net Received)' : 'खुद भुक्तानी (Net Amount)'}
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  भ्याट (VAT — Act 2052)
                 </label>
-                <div className="px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-sm font-mono font-black text-blue-800">
-                  {formatNPR(netAmount)}
-                </div>
+                <select
+                  name="vat_percent"
+                  value={formData.vat_percent}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                >
+                  <option value="0">0% (PAN / Non-VAT / Exempt)</option>
+                  <option value="13">13% (VAT Registered Bill)</option>
+                </select>
+                {vatAmount > 0 && (
+                  <p className="text-[10px] text-emerald-700 font-mono font-bold mt-1">
+                    VAT (13%): +{formatNPR(vatAmount)}
+                  </p>
+                )}
+              </div>
+
+              {/* IRD Nepal TDS Presets (strictly on Pre-VAT base!) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {formData.voucher_type === 'receipt'
+                    ? 'TDS Withheld by Client (Pre-VAT)'
+                    : 'TDS Rate — IRD Pre-VAT'}
+                </label>
+                <select
+                  value={formData.tds_category}
+                  onChange={(e) => {
+                    const presets = formData.voucher_type === 'receipt' ? CLIENT_TDS_PRESETS : NEPAL_TDS_PRESETS;
+                    const match = presets.find(p => p.key === e.target.value);
+                    setFormData(prev => ({
+                      ...prev,
+                      tds_category: e.target.value,
+                      tds_percent: String(match ? match.rate : 0),
+                    }));
+                  }}
+                  className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-[11px] font-bold text-slate-800 outline-none"
+                >
+                  {(formData.voucher_type === 'receipt' ? CLIENT_TDS_PRESETS : NEPAL_TDS_PRESETS).map(p => (
+                    <option key={p.key} value={p.key}>{p.label}</option>
+                  ))}
+                </select>
+                {tdsAmount > 0 && (
+                  <p className="text-[10px] text-red-600 font-mono font-bold mt-1">
+                    TDS ({tdsPct}% Pre-VAT): -{formatNPR(tdsAmount)}
+                  </p>
+                )}
+              </div>
+
+              {/* Retention Deduction */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  धरौटी कट्टी (Retention NPR)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  name="retention_amount"
+                  value={formData.retention_amount}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-800 outline-none"
+                />
+                {taxableBase > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData(prev => ({ ...prev, retention_amount: String(Math.round(taxableBase * 0.05 * 100) / 100) }))}
+                    className="text-[10px] text-amber-700 font-bold hover:underline mt-1 cursor-pointer"
+                  >
+                    + Set 5% PPA Retention ({formatNPR(Math.round(taxableBase * 0.05 * 100) / 100)})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showTdsReminder && (
+              <div className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 font-medium">
+                <strong>IRD Reminder (Sec. 89):</strong> Payment exceeds NPR 50,000. If this is a construction/supply contract, consultancy, freight, or rent bill, select the applicable TDS preset (1.5% / 2.5% / 10% / 15%) — calculated strictly on the <strong>Pre-VAT</strong> amount.
+              </div>
+            )}
+
+            {/* Net Payable Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 bg-blue-50 border border-blue-200 rounded-xl">
+              <div className="text-xs font-bold text-blue-900">
+                {formData.voucher_type === 'receipt' ? 'खुद बैंक/नगद प्राप्त (Net Cash Received):' : 'खुद भुक्तानी रकम (Net Cash Paid):'}
+              </div>
+              <div className="text-lg font-mono font-black text-blue-900">
+                {formatNPR(netAmount)}
               </div>
             </div>
 

@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const { initCmsSchema } = require('../services/cmsSchema');
+const { ensureRealAccountingSchema } = require('../services/accountingSchema');
 
 // Detect if MySQL is configured (supports Hostinger localhost MySQL, external MySQL, and local SQLite dev fallback)
 const explicitSqlite = String(process.env.DB_ENGINE || '').toLowerCase() === 'sqlite';
@@ -265,6 +266,9 @@ if (hasCloudMySQL) {
 
       // Run idempotent upgrades & refresh all reporting views on every boot
       await ensureMySQLMigrations();
+
+      // Always ensure real Nepal construction accounting schema (v2.1: VAT, pre-VAT TDS, IPC, Retention, DLP)
+      await ensureRealAccountingSchema(pool, true);
 
       // Always ensure CMS tables & default R.P. Builders Rautahat seed exist
       await initCmsSchema(pool, true);
@@ -554,11 +558,14 @@ if (hasCloudMySQL) {
     dbStatus: 'connected',
   };
 
-  pool.dbReady = initCmsSchema(pool, false).then(() => {
-    console.log('✅ SQLite CMS tables verified & ready.');
-  }).catch(err => {
-    console.error('❌ SQLite CMS init error:', err.message);
-  });
+  pool.dbReady = Promise.resolve()
+    .then(() => ensureRealAccountingSchema(pool, false))
+    .then(() => initCmsSchema(pool, false))
+    .then(() => {
+      console.log('✅ SQLite Real Accounting & CMS tables verified & ready.');
+    }).catch(err => {
+      console.error('❌ SQLite v2.1 init error:', err.message);
+    });
 
   console.log('✅ SQLite Database engine ready.');
 }

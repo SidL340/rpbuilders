@@ -181,12 +181,19 @@ router.get('/stock', authenticate, async (req, res) => {
           p.id as project_id,
           p.project_name,
           COALESCE(purchased.total_purchased, 0) as total_purchased,
+          COALESCE(purchased.total_purchase_value, 0) as total_purchase_value,
+          CASE WHEN COALESCE(purchased.total_purchased, 0) > 0
+            THEN ROUND(COALESCE(purchased.total_purchase_value, 0) / purchased.total_purchased, 2)
+            ELSE 0 END as avg_unit_rate,
           COALESCE(used.total_used, 0) as total_used,
-          COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0) as current_stock
+          COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0) as current_stock,
+          CASE WHEN COALESCE(purchased.total_purchased, 0) > 0
+            THEN ROUND((COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0)) * (COALESCE(purchased.total_purchase_value, 0) / purchased.total_purchased), 2)
+            ELSE 0 END as stock_value
         FROM materials m
         CROSS JOIN projects p
         LEFT JOIN (
-          SELECT project_id, material_id, SUM(quantity) as total_purchased
+          SELECT project_id, material_id, SUM(quantity) as total_purchased, SUM(total_amount) as total_purchase_value
           FROM material_purchases GROUP BY project_id, material_id
         ) purchased ON purchased.material_id = m.id AND purchased.project_id = p.id
         LEFT JOIN (
@@ -224,12 +231,19 @@ router.get('/stock/:projectId', authenticate, async (req, res) => {
           p.id AS project_id,
           p.project_name,
           COALESCE(purchased.total_purchased, 0) AS total_purchased,
+          COALESCE(purchased.total_purchase_value, 0) AS total_purchase_value,
+          CASE WHEN COALESCE(purchased.total_purchased, 0) > 0
+            THEN ROUND(COALESCE(purchased.total_purchase_value, 0) / purchased.total_purchased, 2)
+            ELSE 0 END AS avg_unit_rate,
           COALESCE(used.total_used, 0) AS total_used,
-          COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0) AS current_stock
+          COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0) AS current_stock,
+          CASE WHEN COALESCE(purchased.total_purchased, 0) > 0
+            THEN ROUND((COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0)) * (COALESCE(purchased.total_purchase_value, 0) / purchased.total_purchased), 2)
+            ELSE 0 END AS stock_value
         FROM materials m
         CROSS JOIN projects p
         LEFT JOIN (
-          SELECT project_id, material_id, SUM(quantity) AS total_purchased
+          SELECT project_id, material_id, SUM(quantity) AS total_purchased, SUM(total_amount) AS total_purchase_value
           FROM material_purchases GROUP BY project_id, material_id
         ) purchased ON purchased.material_id = m.id AND purchased.project_id = p.id
         LEFT JOIN (

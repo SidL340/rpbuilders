@@ -156,6 +156,15 @@ export const reportsAPI = {
   trialBalance:   (params) => api.get('/reports/trial-balance', { params }),
   profitLoss:     (params) => api.get('/reports/profit-loss', { params }),
   fundFlow:       (params) => api.get('/reports/fund-flow', { params }),
+  taxSummary:     (params) => api.get('/reports/tax-summary', { params }),
+};
+
+// ─── Client Running Bills / IPC (PPA 2063 / NFRS 15) ───
+export const billingAPI = {
+  getIpcs:    (params) => api.get('/billing/ipcs', { params }),
+  createIpc:  (data)   => api.post('/billing/ipcs', data),
+  receiveIpc: (id, d)  => api.put(`/billing/ipcs/${id}/receive`, d),
+  deleteIpc:  (id)     => api.delete(`/billing/ipcs/${id}`),
 };
 
 // ─── Dashboard ─────────────────────────────────────────

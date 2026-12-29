@@ -195,34 +195,54 @@ router.post('/', authenticate, async (req, res) => {
       category_id,
       narration,
       gross_amount = 0,
+      taxable_amount,
+      vat_percent = 0,
       tds_percent = 0,
+      retention_amount = 0,
+      tds_category,
       bill_no,
       bill_image_path,
       remarks,
       auto_approve = true // Default auto-approve for streamlined builder daily entry
     } = req.body;
 
-    if (!voucher_date_bs || !account_id || !narration || !gross_amount) {
+    if (!voucher_date_bs || !account_id || !narration || (!gross_amount && !taxable_amount)) {
       await safeRollback(connection);
       return res.status(400).json({
         success: false,
-        message: 'Date, account, narration, and gross amount are required'
+        message: 'Date, account, narration, and amount are required'
       });
     }
 
-    const gross = parseFloat(gross_amount);
-    if (!Number.isFinite(gross) || gross <= 0) {
+    // Real Nepal Tax Calculation (Finance Act 2082/83/84):
+    //   TDS MUST be computed strictly on Pre-VAT taxable_amount, NEVER on 13% VAT!
+    const vatPct = Math.max(0, parseFloat(vat_percent || 0) || 0);
+    const hasTaxable = taxable_amount !== undefined && taxable_amount !== '' && taxable_amount !== null;
+    const taxableBase = hasTaxable
+      ? Math.round((parseFloat(taxable_amount) || 0) * 100) / 100
+      : (vatPct > 0
+        ? Math.round(((parseFloat(gross_amount) || 0) / (1 + vatPct / 100)) * 100) / 100
+        : Math.round((parseFloat(gross_amount) || 0) * 100) / 100);
+
+    if (!Number.isFinite(taxableBase) || taxableBase <= 0) {
       await safeRollback(connection);
-      return res.status(400).json({ success: false, message: 'Gross amount must be a positive number' });
+      return res.status(400).json({ success: false, message: 'Amount must be a positive number' });
+    }
+
+    const vatAmount = Math.round((taxableBase * vatPct / 100) * 100) / 100;
+    const gross = Math.round((taxableBase + vatAmount) * 100) / 100;
+    const tdsPct = Math.max(0, parseFloat(tds_percent || 0) || 0);
+    const tdsAmount = Math.round((taxableBase * tdsPct / 100) * 100) / 100;
+    const retAmount = Math.max(0, Math.round((parseFloat(retention_amount || 0) || 0) * 100) / 100);
+    const netAmount = Math.round((gross - tdsAmount - retAmount) * 100) / 100;
+
+    if (netAmount < 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'TDS + Retention cannot exceed total invoice amount' });
     }
 
     const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
     const voucher_no = await generateNextVoucherNo(connection, voucher_type, voucher_date_bs);
-
-    // Calculations
-    const tdsPct = parseFloat(tds_percent || 0) || 0;
-    const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-    const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
 
     // Status
     const initialStatus = auto_approve ? 'approved' : 'draft';
@@ -236,16 +256,18 @@ router.post('/', authenticate, async (req, res) => {
         payment_mode, cheque_no, cheque_date_bs, bank_name, bank_voucher_no,
         cash_receiver_name, cash_receiver_phone, cash_handed_by, reference_no,
         category_id, narration,
+        taxable_amount, vat_percent, vat_amount, retention_amount, tds_category,
         gross_amount, tds_percent, tds_amount, net_amount,
         status, approved_by, approved_at,
         bill_image_path, bill_no, remarks, entered_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${auto_approve ? 'NOW()' : 'NULL'}, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${auto_approve ? 'NOW()' : 'NULL'}, ?, ?, ?, ?)`,
       [
         voucher_no, voucher_type, voucher_date_bs, dateAd, computedFiscalYear,
         project_id || null, party_id || null, account_id, fund_source_id || null,
         payment_mode, cheque_no || null, cheque_date_bs || null, bank_name || null, bank_voucher_no || null,
         cash_receiver_name || null, cash_receiver_phone || null, cash_handed_by || null, reference_no || null,
         category_id || null, narration,
+        taxableBase, vatPct, vatAmount, retAmount, tds_category || null,
         gross, tdsPct, tdsAmount, netAmount,
         initialStatus, approvedBy,
         bill_image_path || null, bill_no || null, remarks || null, req.user.id
@@ -316,7 +338,11 @@ router.post('/bulk', authenticate, async (req, res) => {
         category_id,
         narration,
         gross_amount = 0,
+        taxable_amount,
+        vat_percent = 0,
         tds_percent = 0,
+        retention_amount = 0,
+        tds_category,
         payment_mode = 'cash',
         bill_no,
         remarks,
@@ -330,21 +356,30 @@ router.post('/bulk', authenticate, async (req, res) => {
         reference_no,
       } = item;
 
-      if (!voucher_date_bs || !account_id || !narration || !gross_amount) {
-        throw new Error(`Row ${i + 1}: Date (BS), Account, Narration, and Gross Amount are mandatory`);
+      if (!voucher_date_bs || !account_id || !narration || (!gross_amount && !taxable_amount)) {
+        throw new Error(`Row ${i + 1}: Date (BS), Account, Narration, and Amount are mandatory`);
       }
 
-      const gross = parseFloat(gross_amount);
-      if (!Number.isFinite(gross) || gross <= 0) {
-        throw new Error(`Row ${i + 1}: Gross Amount must be a positive number`);
+      const vatPct = Math.max(0, parseFloat(vat_percent || 0) || 0);
+      const hasTaxable = taxable_amount !== undefined && taxable_amount !== '' && taxable_amount !== null;
+      const taxableBase = hasTaxable
+        ? Math.round((parseFloat(taxable_amount) || 0) * 100) / 100
+        : (vatPct > 0
+          ? Math.round(((parseFloat(gross_amount) || 0) / (1 + vatPct / 100)) * 100) / 100
+          : Math.round((parseFloat(gross_amount) || 0) * 100) / 100);
+      if (!Number.isFinite(taxableBase) || taxableBase <= 0) {
+        throw new Error(`Row ${i + 1}: Amount must be a positive number`);
       }
 
+      const vatAmount = Math.round((taxableBase * vatPct / 100) * 100) / 100;
+      const gross = Math.round((taxableBase + vatAmount) * 100) / 100;
       const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
       const voucher_no = await generateNextVoucherNo(connection, voucher_type, voucher_date_bs);
 
-      const tdsPct = parseFloat(tds_percent || 0) || 0;
-      const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-      const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
+      const tdsPct = Math.max(0, parseFloat(tds_percent || 0) || 0);
+      const tdsAmount = Math.round((taxableBase * tdsPct / 100) * 100) / 100;
+      const retAmount = Math.max(0, Math.round((parseFloat(retention_amount || 0) || 0) * 100) / 100);
+      const netAmount = Math.round((gross - tdsAmount - retAmount) * 100) / 100;
       const dateAd = toSqlDate(voucher_date_ad);
 
       const [insertResult] = await connection.query(
@@ -354,16 +389,18 @@ router.post('/bulk', authenticate, async (req, res) => {
           payment_mode, cheque_no, cheque_date_bs, bank_name, bank_voucher_no,
           cash_receiver_name, cash_receiver_phone, cash_handed_by, reference_no,
           category_id, narration,
+          taxable_amount, vat_percent, vat_amount, retention_amount, tds_category,
           gross_amount, tds_percent, tds_amount, net_amount,
           status, approved_by, approved_at,
           bill_no, remarks, entered_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?, ?, ?)`,
         [
           voucher_no, voucher_type, voucher_date_bs, dateAd, computedFiscalYear,
           project_id || null, party_id || null, account_id,
           payment_mode, cheque_no || null, cheque_date_bs || null, bank_name || null, bank_voucher_no || null,
           cash_receiver_name || null, cash_receiver_phone || null, cash_handed_by || null, reference_no || null,
           category_id || null, narration,
+          taxableBase, vatPct, vatAmount, retAmount, tds_category || null,
           gross, tdsPct, tdsAmount, netAmount,
           req.user.id,
           bill_no || null, remarks || null, req.user.id
@@ -538,7 +575,11 @@ router.put('/:id', authenticate, async (req, res) => {
       category_id,
       narration,
       gross_amount,
+      taxable_amount,
+      vat_percent,
       tds_percent,
+      retention_amount,
+      tds_category,
       bill_no,
       bill_image_path,
       remarks,
@@ -546,14 +587,26 @@ router.put('/:id', authenticate, async (req, res) => {
     } = req.body;
 
     const vType = voucher_type || oldVoucher.voucher_type;
-    const gross = gross_amount !== undefined ? parseFloat(gross_amount) : parseFloat(oldVoucher.gross_amount);
-    if (!Number.isFinite(gross) || gross <= 0) {
-      await safeRollback(connection);
-      return res.status(400).json({ success: false, message: 'Gross amount must be a positive number' });
+    const vatPct = vat_percent !== undefined ? Math.max(0, parseFloat(vat_percent) || 0) : (parseFloat(oldVoucher.vat_percent) || 0);
+    let taxableBase;
+    if (taxable_amount !== undefined && taxable_amount !== '' && taxable_amount !== null) {
+      taxableBase = Math.round((parseFloat(taxable_amount) || 0) * 100) / 100;
+    } else if (gross_amount !== undefined) {
+      const gIn = parseFloat(gross_amount) || 0;
+      taxableBase = vatPct > 0 ? Math.round((gIn / (1 + vatPct / 100)) * 100) / 100 : Math.round(gIn * 100) / 100;
+    } else {
+      taxableBase = parseFloat(oldVoucher.taxable_amount || oldVoucher.gross_amount) || 0;
     }
-    const tdsPct = tds_percent !== undefined ? (parseFloat(tds_percent) || 0) : (parseFloat(oldVoucher.tds_percent) || 0);
-    const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-    const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
+    if (!Number.isFinite(taxableBase) || taxableBase <= 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Amount must be a positive number' });
+    }
+    const vatAmount = Math.round((taxableBase * vatPct / 100) * 100) / 100;
+    const gross = Math.round((taxableBase + vatAmount) * 100) / 100;
+    const tdsPct = tds_percent !== undefined ? Math.max(0, parseFloat(tds_percent) || 0) : (parseFloat(oldVoucher.tds_percent) || 0);
+    const tdsAmount = Math.round((taxableBase * tdsPct / 100) * 100) / 100;
+    const retAmount = retention_amount !== undefined ? Math.max(0, Math.round((parseFloat(retention_amount) || 0) * 100) / 100) : (parseFloat(oldVoucher.retention_amount) || 0);
+    const netAmount = Math.round((gross - tdsAmount - retAmount) * 100) / 100;
     const vDateBs = voucher_date_bs || oldVoucher.voucher_date_bs;
     const computedFY = fiscal_year || calculateFiscalYear(vDateBs);
     const vDateAd = voucher_date_ad ? toSqlDate(voucher_date_ad) : toSqlDate(oldVoucher.voucher_date_ad);
@@ -582,7 +635,9 @@ router.put('/:id', authenticate, async (req, res) => {
         project_id = ?, party_id = ?, account_id = ?, payment_mode = ?,
         cheque_no = ?, cheque_date_bs = ?, bank_name = ?, bank_voucher_no = ?,
         cash_receiver_name = ?, cash_receiver_phone = ?, cash_handed_by = ?, reference_no = ?,
-        category_id = ?, narration = ?, gross_amount = ?, tds_percent = ?, tds_amount = ?, net_amount = ?,
+        category_id = ?, narration = ?,
+        taxable_amount = ?, vat_percent = ?, vat_amount = ?, retention_amount = ?, tds_category = ?,
+        gross_amount = ?, tds_percent = ?, tds_amount = ?, net_amount = ?,
         bill_no = ?, bill_image_path = ?, remarks = ?, status = ?
       WHERE id = ?`,
       [
@@ -601,6 +656,7 @@ router.put('/:id', authenticate, async (req, res) => {
         reference_no !== undefined ? reference_no : oldVoucher.reference_no,
         category_id !== undefined ? (category_id || null) : oldVoucher.category_id,
         narration !== undefined ? narration : oldVoucher.narration,
+        taxableBase, vatPct, vatAmount, retAmount, tds_category !== undefined ? tds_category : oldVoucher.tds_category,
         gross, tdsPct, tdsAmount, netAmount,
         bill_no !== undefined ? bill_no : oldVoucher.bill_no,
         bill_image_path !== undefined ? bill_image_path : oldVoucher.bill_image_path,
