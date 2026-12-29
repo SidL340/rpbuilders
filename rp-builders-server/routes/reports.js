@@ -155,7 +155,13 @@ router.get('/trial-balance', authenticate, async (req, res) => {
     const { fiscal_year } = req.query;
     const [accounts] = await pool.query('SELECT * FROM chart_of_accounts WHERE is_active = 1 ORDER BY account_code ASC');
 
-    let vQuery = `SELECT voucher_type, COALESCE(SUM(net_amount), 0) as total FROM vouchers WHERE status = 'approved'`;
+    let vQuery = `
+      SELECT voucher_type,
+             COALESCE(SUM(gross_amount), 0) AS gross_total,
+             COALESCE(SUM(tds_amount), 0) AS tds_total,
+             COALESCE(SUM(net_amount), 0) AS net_total
+      FROM vouchers WHERE status = 'approved'
+    `;
     const vParams = [];
     if (fiscal_year) {
       vQuery += ` AND fiscal_year = ?`;
@@ -166,10 +172,24 @@ router.get('/trial-balance', authenticate, async (req, res) => {
     const [voucherTotals] = await pool.query(vQuery, vParams);
 
     const [accountBalances] = await pool.query(`
-      SELECT ca.account_name, ca.account_type, ca.current_balance
-      FROM company_accounts ca
-      WHERE ca.is_active = 1
+      SELECT account_type, opening_balance, current_balance
+      FROM company_accounts
+      WHERE is_active = 1
     `);
+
+    const cashOpening = accountBalances.reduce((s, a) => s + (parseFloat(a.opening_balance) || 0), 0);
+    const cashInHand = accountBalances
+      .filter(a => a.account_type === 'cash')
+      .reduce((s, a) => s + (parseFloat(a.current_balance) || 0), 0);
+    const bankTotal = accountBalances
+      .filter(a => a.account_type === 'bank' || a.account_type === 'mobile_banking')
+      .reduce((s, a) => s + (parseFloat(a.current_balance) || 0), 0);
+
+    const paymentTot = voucherTotals.find(v => v.voucher_type === 'payment');
+    const receiptTot = voucherTotals.find(v => v.voucher_type === 'receipt');
+    const totalPaymentGross = paymentTot ? parseFloat(paymentTot.gross_total || 0) : 0;
+    const totalPaymentTds = paymentTot ? parseFloat(paymentTot.tds_total || 0) : 0;
+    const totalReceiptNet = receiptTot ? parseFloat(receiptTot.net_total || 0) : 0;
 
     let totalDebit = 0;
     let totalCredit = 0;
@@ -178,15 +198,20 @@ router.get('/trial-balance', authenticate, async (req, res) => {
       let debit = 0;
       let credit = 0;
 
-      if (a.account_type === 'asset') {
-        const matchingAcc = accountBalances.find(ca => ca.account_name.toLowerCase().includes(a.account_name.toLowerCase()));
-        debit = matchingAcc ? parseFloat(matchingAcc.current_balance) : 0;
-      } else if (a.account_type === 'expense') {
-        const paymentTot = voucherTotals.find(v => v.voucher_type === 'payment');
-        debit = a.account_code === '5000' && paymentTot ? parseFloat(paymentTot.total) : 0;
-      } else if (a.account_type === 'income') {
-        const recTot = voucherTotals.find(v => v.voucher_type === 'receipt');
-        credit = a.account_code === '4000' && recTot ? parseFloat(recTot.total) : 0;
+      if (a.account_code === '1010') {
+        debit = Math.max(0, cashInHand);
+        credit = cashInHand < 0 ? Math.abs(cashInHand) : 0;
+      } else if (a.account_code === '1020') {
+        debit = Math.max(0, bankTotal);
+        credit = bankTotal < 0 ? Math.abs(bankTotal) : 0;
+      } else if (a.account_code === '2020') {
+        credit = totalPaymentTds;
+      } else if (a.account_code === '3010') {
+        credit = Math.max(0, cashOpening);
+      } else if (a.account_code === '4000') {
+        credit = totalReceiptNet;
+      } else if (a.account_code === '5000') {
+        debit = totalPaymentGross;
       }
 
       totalDebit += debit;
@@ -194,10 +219,13 @@ router.get('/trial-balance', authenticate, async (req, res) => {
 
       return {
         ...a,
-        debit,
-        credit
+        debit: Math.round(debit * 100) / 100,
+        credit: Math.round(credit * 100) / 100,
       };
     });
+
+    totalDebit = Math.round(totalDebit * 100) / 100;
+    totalCredit = Math.round(totalCredit * 100) / 100;
 
     res.json({
       success: true,
@@ -205,7 +233,7 @@ router.get('/trial-balance', authenticate, async (req, res) => {
         accounts: list,
         totalDebit,
         totalCredit,
-        isBalanced: Math.abs(totalDebit - totalCredit) < 0.01
+        isBalanced: Math.abs(totalDebit - totalCredit) < 0.05
       }
     });
   } catch (error) {
@@ -350,6 +378,85 @@ router.get('/journal', authenticate, async (req, res) => {
           isBalanced: Math.abs(grandDebit - grandCredit) < 0.05
         }
       }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/reports/ledger/party/:id - proxy report alias
+router.get('/ledger/party/:id', authenticate, async (req, res) => {
+  try {
+    const { from_bs, to_bs, fiscal_year } = req.query;
+    const partyId = req.params.id;
+    const [party] = await pool.query('SELECT * FROM parties WHERE id = ?', [partyId]);
+    if (!party.length) return res.status(404).json({ success: false, message: 'Party not found' });
+
+    let query = `
+      SELECT v.*, p.project_name, ec.name AS category_name, ca.account_name
+      FROM vouchers v
+      LEFT JOIN projects p ON v.project_id = p.id
+      LEFT JOIN expense_categories ec ON v.category_id = ec.id
+      LEFT JOIN company_accounts ca ON v.account_id = ca.id
+      WHERE v.party_id = ? AND v.status = 'approved'
+    `;
+    const params = [partyId];
+    if (fiscal_year) { query += ' AND v.fiscal_year = ?'; params.push(fiscal_year); }
+    if (from_bs) { query += ' AND v.voucher_date_bs >= ?'; params.push(from_bs); }
+    if (to_bs) { query += ' AND v.voucher_date_bs <= ?'; params.push(to_bs); }
+    query += ' ORDER BY v.voucher_date_ad ASC, v.id ASC';
+
+    const [tx] = await pool.query(query, params);
+    let runningBalance = parseFloat(party[0].opening_balance || 0);
+    const transactions = tx.map(t => {
+      const debit = t.voucher_type === 'payment' ? parseFloat(t.net_amount || 0) : 0;
+      const credit = t.voucher_type !== 'payment' ? parseFloat(t.net_amount || 0) : 0;
+      runningBalance += debit - credit;
+      return { ...t, debit, credit, running_balance: runningBalance };
+    });
+    res.json({ success: true, data: { party: party[0], opening_balance: party[0].opening_balance, closing_balance: runningBalance, transactions } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/reports/ledger/project/:id
+router.get('/ledger/project/:id', authenticate, async (req, res) => {
+  try {
+    const [projects] = await pool.query('SELECT * FROM projects WHERE id = ?', [req.params.id]);
+    if (!projects.length) return res.status(404).json({ success: false, message: 'Project not found' });
+    const [transactions] = await pool.query(
+      'SELECT * FROM v_voucher_summary WHERE project_id = ? ORDER BY voucher_date_bs ASC, id ASC',
+      [req.params.id]
+    );
+    res.json({ success: true, data: { project: projects[0], transactions } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/reports/fund-flow
+router.get('/fund-flow', authenticate, async (req, res) => {
+  try {
+    const { fiscal_year } = req.query;
+    let inflowQuery = `SELECT COALESCE(SUM(net_amount), 0) AS total FROM vouchers WHERE voucher_type = 'receipt' AND status = 'approved'`;
+    let outflowQuery = `SELECT COALESCE(SUM(net_amount), 0) AS total FROM vouchers WHERE voucher_type = 'payment' AND status = 'approved'`;
+    const params = [];
+    if (fiscal_year) {
+      inflowQuery += ' AND fiscal_year = ?';
+      outflowQuery += ' AND fiscal_year = ?';
+      params.push(fiscal_year);
+    }
+    const [[inflow], [outflow], [accounts]] = await Promise.all([
+      pool.query(inflowQuery, params),
+      pool.query(outflowQuery, params),
+      pool.query('SELECT id, account_name, account_type, current_balance FROM company_accounts WHERE is_active = 1'),
+    ]);
+    const totalInflow = Number(inflow[0]?.total || 0);
+    const totalOutflow = Number(outflow[0]?.total || 0);
+    res.json({
+      success: true,
+      data: { totalInflow, totalOutflow, netFlow: totalInflow - totalOutflow, accounts },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

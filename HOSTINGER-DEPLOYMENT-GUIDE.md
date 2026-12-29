@@ -54,10 +54,10 @@ This platform combines **three systems on ONE domain and ONE Hostinger Unlimited
 
 ## Step 3: Verify After Launch
 
-1. Open `https://your-domain.com/api/health` → confirm `{ "status": "OK" }`.
+1. Open `https://your-domain.com/api/health` → confirm `{ "status": "OK", "dbEngine": "mysql", "dbStatus": "connected" }`.
 2. Open `https://your-domain.com/` → verify the public R.P. Builders website loads cleanly on desktop & mobile.
 3. Click **Staff Portal (ERP & CMS Login)** (`/login`) and sign in with your admin account.
-4. Change your admin password immediately from **ERP → Company Profile / User Roles** (or **Change Password**).
+4. Change your admin password immediately from **ERP → Settings → Password (पासवर्ड)**.
 5. Open **Website CMS Studio (`/cms`)** → **Brand, Contact & SEO** and fill in your official:
    - Chandranigahapur ward/street address & Registered Gaur office address
    - Official phone, WhatsApp & email
@@ -72,3 +72,5 @@ This platform combines **three systems on ONE domain and ONE Hostinger Unlimited
 - **Images uploaded in CMS** are stored inside `rp-builders-server/uploads/cms/`. Include this folder in your regular backups.
 - **Database backups** are managed directly from **Hostinger hPanel → Backups** or **phpMyAdmin → Export** (recommended weekly).
 - **Important Security Note:** Never upload `.env` or `rp-builders-server/data/*.db` files to a public GitHub repository.
+- **Fast Hostinger Builds:** The build pipeline automatically skips the desktop Electron binary download and omits native SQLite compilation (`better-sqlite3` is optional) when deploying with MySQL in production.
+- **Note on Hostinger hPanel "No Node.js Web App" option:** If your specific Hostinger plan only shows PHP/HTML hosting (some older shared tiers), upgrade/enable **Node.js Web App** in hPanel (available on Hostinger Business/Unlimited/Cloud Node.js hosting) — the exact same single-plan deployment works with no separate Render server needed.

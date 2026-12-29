@@ -36,7 +36,9 @@ if (hasCloudMySQL) {
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
-      multipleStatements: true,
+      multipleStatements: false,
+      dateStrings: true,
+      decimalNumbers: true,
       ssl: useSSL,
     };
   } else {
@@ -49,20 +51,24 @@ if (hasCloudMySQL) {
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
-      multipleStatements: true,
+      multipleStatements: false,
+      dateStrings: true,
+      decimalNumbers: true,
       ssl: useSSL,
     };
   }
 
   const rawPool = mysql.createPool(mysqlConfig);
 
+  const sanitizeParams = (params) => {
+    if (!Array.isArray(params)) return params === undefined ? [] : [params];
+    return params.map(p => (p === undefined ? null : p));
+  };
+
   pool = {
     query: async (sql, params = []) => {
       try {
-        const cleanParams = Array.isArray(params)
-          ? params.map(p => (p === undefined ? null : p))
-          : [params];
-        return await rawPool.query(sql, cleanParams);
+        return await rawPool.query(sql, sanitizeParams(params));
       } catch (err) {
         console.error('MySQL Execution Error:', err.message, '\nQuery:', sql, '\nParams:', params);
         throw err;
@@ -71,7 +77,7 @@ if (hasCloudMySQL) {
     getConnection: async () => {
       const conn = await rawPool.getConnection();
       return {
-        query: (sql, params) => conn.query(sql, params),
+        query: (sql, params = []) => conn.query(sql, sanitizeParams(params)),
         release: () => conn.release(),
         beginTransaction: () => conn.beginTransaction(),
         commit: () => conn.commit(),
@@ -80,7 +86,157 @@ if (hasCloudMySQL) {
     },
     rawPool,
     isCloud: true,
+    dbEngine: 'mysql',
+    dbStatus: 'initializing',
   };
+
+  // Helper to ensure idempotent MySQL schema upgrades on every boot
+  async function ensureMySQLMigrations() {
+    const ensureCol = async (table, colName, colDef) => {
+      const [cols] = await rawPool.query(`SHOW COLUMNS FROM \`${table}\` LIKE ?`, [colName]);
+      if (!cols || cols.length === 0) {
+        console.log(`Migrating MySQL: Adding ${table}.${colName}...`);
+        await rawPool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${colName}\` ${colDef}`);
+      }
+    };
+
+    await ensureCol('company_settings', 'company_logo_data', 'LONGTEXT NULL');
+    await ensureCol('vouchers', 'fiscal_year', "VARCHAR(20) DEFAULT '2083/84'");
+    await ensureCol('vouchers', 'cheque_date_bs', 'VARCHAR(20) NULL');
+    await ensureCol('vouchers', 'bank_name', 'VARCHAR(200) NULL');
+    await ensureCol('vouchers', 'bank_voucher_no', 'VARCHAR(100) NULL');
+    await ensureCol('vouchers', 'cash_receiver_name', 'VARCHAR(200) NULL');
+    await ensureCol('vouchers', 'cash_receiver_phone', 'VARCHAR(50) NULL');
+    await ensureCol('vouchers', 'cash_handed_by', 'VARCHAR(200) NULL');
+    await ensureCol('expense_categories', 'category_type', "VARCHAR(20) DEFAULT 'expense'");
+
+    // Seed income categories if missing
+    const incomeCategories = [
+      ['INC-BIL', 'Client Running Bill / Invoice Payment', 'रनिङ बिल भुक्तानी आम्दानी', 'file-text', 1],
+      ['INC-ADV', 'Mobilization / Client Advance', 'मोबिलाइजेसन / क्लाइन्ट पेश्की', 'dollar-sign', 2],
+      ['INC-RET', 'Retention Money Release', 'धरौटी रकम फिर्ता प्राप्ति', 'shield-check', 3],
+      ['INC-FIN', 'Final Bill Settlement', 'अन्तिम बिल भुक्तानी', 'award', 4],
+      ['INC-CAP', 'Owner / Partner Capital Investment', 'साझेदार पुँजी / लगानी', 'trending-up', 5],
+      ['INC-LON', 'Bank / Project Loan Receipt', 'ऋण रकम प्राप्ति', 'landmark', 6],
+      ['INC-SCR', 'Scrap & Material Resale', 'कबाडी / सामग्री बिक्री', 'trash-2', 7],
+      ['INC-EQH', 'Equipment / Vehicle Hire Income', 'उपकरण भाडा आम्दानी', 'truck', 8],
+      ['INC-INT', 'Bank Interest Received', 'बैंक ब्याज आम्दानी', 'percent', 9],
+      ['INC-MSC', 'Miscellaneous Income', 'अन्य विविध आम्दानी', 'plus-circle', 10],
+    ];
+    for (const [code, name, nameNp, icon, sortOrder] of incomeCategories) {
+      await rawPool.query(
+        "INSERT IGNORE INTO expense_categories (code, name, name_np, parent_id, icon, sort_order, category_type) VALUES (?, ?, ?, NULL, ?, ?, 'income')",
+        [code, name, nameNp, icon, sortOrder]
+      );
+    }
+
+    // Ensure schema_migrations table exists & seeded
+    await rawPool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        version VARCHAR(60) NOT NULL UNIQUE,
+        description VARCHAR(500),
+        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    const migrations = [
+      ['v1.0.0', 'Initial construction accounting schema'],
+      ['v1.0.1', 'Aarthik Barsha (Fiscal Year) and payment audit details'],
+      ['v1.0.2', 'Automated backup and update engine'],
+      ['v1.0.3', 'System logo upload, Site & Voucher edit-delete management, and General Journal report'],
+      ['v2.0.0', 'Hostinger MySQL All-in-One Website, CMS Studio & ERP'],
+    ];
+    for (const [ver, desc] of migrations) {
+      await rawPool.query('INSERT IGNORE INTO schema_migrations (version, description) VALUES (?, ?)', [ver, desc]);
+    }
+
+    // Always refresh MySQL views so Day Book, Journal & Ledgers have every column
+    await rawPool.query(`
+      CREATE OR REPLACE VIEW v_voucher_summary AS
+      SELECT
+        v.id,
+        v.voucher_no,
+        v.voucher_type,
+        v.voucher_date_bs,
+        v.voucher_date_ad,
+        v.fiscal_year,
+        v.project_id,
+        p.project_name,
+        p.project_code,
+        v.party_id,
+        py.party_name,
+        py.party_type,
+        py.phone AS party_phone,
+        py.pan_no AS party_pan,
+        v.category_id,
+        ec.name AS category_name,
+        ec.name_np AS category_name_np,
+        ec.category_type,
+        v.account_id,
+        ca.account_name AS paid_from,
+        v.payment_mode,
+        v.bank_name,
+        v.cheque_no,
+        v.cheque_date_bs,
+        v.bank_voucher_no,
+        v.cash_receiver_name,
+        v.cash_receiver_phone,
+        v.cash_handed_by,
+        v.bill_no,
+        v.narration,
+        v.gross_amount,
+        v.tds_percent,
+        v.tds_amount,
+        v.net_amount,
+        v.status,
+        u.name AS entered_by_name,
+        ap.name AS approved_by_name,
+        v.approved_at,
+        v.created_at
+      FROM vouchers v
+      LEFT JOIN projects p ON v.project_id = p.id
+      LEFT JOIN parties py ON v.party_id = py.id
+      LEFT JOIN expense_categories ec ON v.category_id = ec.id
+      LEFT JOIN company_accounts ca ON v.account_id = ca.id
+      LEFT JOIN users u ON v.entered_by = u.id
+      LEFT JOIN users ap ON v.approved_by = ap.id
+    `);
+
+    await rawPool.query(`
+      CREATE OR REPLACE VIEW v_project_expense_summary AS
+      SELECT
+        p.id AS project_id,
+        p.project_code,
+        p.project_name,
+        p.project_type,
+        p.status,
+        p.budget_total,
+        COALESCE(SUM(CASE WHEN v.voucher_type='payment' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0) AS total_spent,
+        p.budget_total - COALESCE(SUM(CASE WHEN v.voucher_type='payment' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0) AS budget_remaining
+      FROM projects p
+      LEFT JOIN vouchers v ON p.id = v.project_id
+      GROUP BY p.id, p.project_code, p.project_name, p.project_type, p.status, p.budget_total
+    `);
+
+    await rawPool.query(`
+      CREATE OR REPLACE VIEW v_party_balance AS
+      SELECT
+        py.id,
+        py.party_code,
+        py.party_name,
+        py.party_type,
+        py.opening_balance,
+        COALESCE(SUM(CASE WHEN v.voucher_type='payment' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0) AS total_paid,
+        COALESCE(SUM(CASE WHEN v.voucher_type='receipt' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0) AS total_received,
+        py.opening_balance +
+          COALESCE(SUM(CASE WHEN v.voucher_type='payment' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0) -
+          COALESCE(SUM(CASE WHEN v.voucher_type='receipt' AND v.status='approved' THEN v.net_amount ELSE 0 END), 0)
+        AS current_balance
+      FROM parties py
+      LEFT JOIN vouchers v ON py.id = v.party_id
+      GROUP BY py.id, py.party_code, py.party_name, py.party_type, py.opening_balance
+    `);
+  }
 
   // Auto-initialize ERP + CMS schema in MySQL
   pool.dbReady = (async () => {
@@ -91,37 +247,46 @@ if (hasCloudMySQL) {
         const schemaPath = path.join(__dirname, '../database/schema.sql');
         if (fs.existsSync(schemaPath)) {
           const sql = fs.readFileSync(schemaPath, 'utf8');
-          await rawPool.query('SET FOREIGN_KEY_CHECKS = 0');
-          await rawPool.query(sql);
-          await rawPool.query('SET FOREIGN_KEY_CHECKS = 1');
-
-          const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-          await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ? OR username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin', 'admin@rpbuilders']);
-          console.log('✅ MySQL ERP tables created and admin user seeded!');
+          const initConn = await mysql.createConnection({ ...mysqlConfig, multipleStatements: true });
+          try {
+            await initConn.query('SET FOREIGN_KEY_CHECKS = 0');
+            await initConn.query(sql);
+          } finally {
+            await initConn.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
+            await initConn.end().catch(() => {});
+          }
+          console.log('✅ MySQL ERP tables created and default admin seeded!');
         }
       } else {
-        const hashedAdmin = bcrypt.hashSync('RPBUILDERS2026', 10);
-        await rawPool.query('UPDATE users SET username = ?, email = ?, password_hash = ? WHERE username = ?', ['admin@rpbuilders', 'admin@rpbuilders.com', hashedAdmin, 'admin']);
-        // Ensure company_logo_data exists on legacy MySQL DBs
-        const [cols] = await rawPool.query("SHOW COLUMNS FROM company_settings LIKE 'company_logo_data'");
-        if (!cols || cols.length === 0) {
-          await rawPool.query('ALTER TABLE company_settings ADD COLUMN company_logo_data LONGTEXT NULL');
-        }
+        // Rename legacy 'admin' username only (never overwrite a changed password)
+        await rawPool.query("UPDATE users SET username = ?, email = ? WHERE username = ?", ['admin@rpbuilders', 'admin@rpbuilders.com', 'admin']).catch(() => {});
         console.log('✅ MySQL ERP tables verified.');
       }
 
+      // Run idempotent upgrades & refresh all reporting views on every boot
+      await ensureMySQLMigrations();
+
       // Always ensure CMS tables & default R.P. Builders Rautahat seed exist
       await initCmsSchema(pool, true);
-      console.log('✅ MySQL CMS tables verified & ready.');
+      pool.dbStatus = 'connected';
+      console.log('✅ MySQL CMS tables & ERP reporting views verified & ready.');
     } catch (err) {
+      pool.dbStatus = 'error';
+      pool.dbError = err.message;
       console.error('❌ MySQL initialization error:', err.message);
     }
   })();
 
   console.log('✅ MySQL Database pool configured.');
 } else {
-  // Local or Persistent SQLite Engine
-  const Database = require('better-sqlite3');
+  // Local or Persistent SQLite Engine (better-sqlite3 is optionalDependency for Hostinger MySQL compatibility)
+  let Database;
+  try {
+    Database = require('better-sqlite3');
+  } catch (err) {
+    console.error('❌ SQLite driver (better-sqlite3) is not installed. Set DB_ENGINE=mysql and MySQL credentials in environment variables for Hostinger hosting.');
+    throw err;
+  }
   const dataDir = process.env.DATA_DIR || path.join(__dirname, '../data');
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -193,7 +358,7 @@ if (hasCloudMySQL) {
 
         const voucherCols = db.prepare("PRAGMA table_info(vouchers)").all().map(c => c.name);
         const newCols = [
-          { name: 'fiscal_year', type: 'TEXT DEFAULT "2083/84"' },
+          { name: 'fiscal_year', type: "TEXT DEFAULT '2083/84'" },
           { name: 'cheque_date_bs', type: 'TEXT' },
           { name: 'bank_name', type: 'TEXT' },
           { name: 'bank_voucher_no', type: 'TEXT' },
@@ -385,6 +550,8 @@ if (hasCloudMySQL) {
     rawDb: db,
     dbPath: dbPath,
     isCloud: false,
+    dbEngine: 'sqlite',
+    dbStatus: 'connected',
   };
 
   pool.dbReady = initCmsSchema(pool, false).then(() => {

@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const {
+  calculateFiscalYear,
+  toSqlDate,
+  generateNextVoucherNo,
+  safeRollback,
+} = require('../utils/voucherHelper');
 
 // GET /api/equipment
 router.get('/', authenticate, async (req, res) => {
@@ -106,57 +112,75 @@ router.get('/usage', authenticate, async (req, res) => {
   }
 });
 
+// GET /api/equipment/maintenance/:id
+router.get('/maintenance/:id', authenticate, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT em.*, py.party_name AS vendor_name, v.voucher_no
+       FROM equipment_maintenance em
+       LEFT JOIN parties py ON em.vendor_party_id = py.id
+       LEFT JOIN vouchers v ON em.voucher_id = v.id
+       WHERE em.equipment_id = ?
+       ORDER BY em.id DESC`,
+      [req.params.id]
+    );
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // POST /api/equipment/maintenance
 router.post('/maintenance', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const { equipment_id, maintenance_date_bs, maintenance_date_ad, maintenance_type, description, cost, vendor_party_id, account_id, payment_mode = 'cash' } = req.body;
     if (!equipment_id || !maintenance_date_bs || !cost) {
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'Equipment, date, and cost are required' });
     }
 
-    const yearBs = maintenance_date_bs.substring(0, 4) || '2082';
-    const dateAd = maintenance_date_ad || new Date().toISOString().split('T')[0];
+    const numericCost = parseFloat(cost);
+    const dateAd = toSqlDate(maintenance_date_ad);
+    const fiscalYear = calculateFiscalYear(maintenance_date_bs);
     let voucherId = null;
 
-    if (account_id && cost > 0) {
-      const [vcnt] = await connection.query('SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?', [`PV-${yearBs}-%`]);
-      const voucher_no = `PV-${yearBs}-${String(vcnt[0].count + 1).padStart(4, '0')}`;
-
-      const [cat] = await connection.query('SELECT id FROM expense_categories WHERE code="SER"');
+    if (account_id && numericCost > 0) {
+      const voucher_no = await generateNextVoucherNo(connection, 'payment', maintenance_date_bs);
+      const [cat] = await connection.query("SELECT id FROM expense_categories WHERE code = 'SER'");
       const [eq] = await connection.query('SELECT equipment_name FROM equipment WHERE id = ?', [equipment_id]);
 
       const [vRes] = await connection.query(
         `INSERT INTO vouchers (
-          voucher_no, voucher_type, voucher_date_bs, voucher_date_ad,
+          voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
           party_id, account_id, payment_mode, category_id,
           narration, gross_amount, tds_percent, tds_amount, net_amount,
           status, approved_by, approved_at, entered_by
-        ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'approved', ?, NOW(), ?)`,
+        ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'approved', ?, NOW(), ?)`,
         [
-          voucher_no, maintenance_date_bs, dateAd,
+          voucher_no, maintenance_date_bs, dateAd, fiscalYear,
           vendor_party_id || null, account_id, payment_mode, cat[0]?.id || null,
           `Equipment Maintenance (${eq[0]?.equipment_name || 'Machine'}): ${description || maintenance_type}`,
-          cost, cost, req.user.id, req.user.id
+          numericCost, numericCost, req.user.id, req.user.id
         ]
       );
       voucherId = vRes.insertId;
 
-      await connection.query('UPDATE company_accounts SET current_balance = current_balance - ? WHERE id = ?', [cost, account_id]);
+      await connection.query('UPDATE company_accounts SET current_balance = current_balance - ? WHERE id = ?', [numericCost, account_id]);
     }
 
     const [mRes] = await connection.query(
       `INSERT INTO equipment_maintenance (equipment_id, maintenance_date_bs, maintenance_date_ad, maintenance_type, description, cost, vendor_party_id, voucher_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [equipment_id, maintenance_date_bs, dateAd, maintenance_type || 'repair', description || null, cost, vendor_party_id || null, voucherId]
+      [equipment_id, maintenance_date_bs, dateAd, maintenance_type || 'repair', description || null, numericCost, vendor_party_id || null, voucherId]
     );
 
     await connection.commit();
     res.status(201).json({ success: true, message: 'Maintenance record saved', data: { id: mRes.insertId } });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
   } finally {
     connection.release();

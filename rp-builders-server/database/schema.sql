@@ -26,14 +26,14 @@ CREATE TABLE IF NOT EXISTS company_settings (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
-INSERT INTO company_settings (company_name, company_address, company_phone, company_pan)
-VALUES ('R.P. Builders Pvt Ltd', 'Nepal', '977-', '');
+INSERT IGNORE INTO company_settings (id, company_name, company_name_np, company_address, company_phone, company_pan)
+VALUES (1, 'R.P. Builders Pvt Ltd', 'आर. पी. विल्डर्स प्रा. लि.', 'Chandranigahapur, Rautahat, Madhesh Province, Nepal', '', '');
 
 -- ============================================================
 -- 2. USERS & ROLES
 -- ============================================================
 
-CREATE TABLE roles (
+CREATE TABLE IF NOT EXISTS roles (
   id INT PRIMARY KEY AUTO_INCREMENT,
   role_name VARCHAR(50) NOT NULL UNIQUE,
   role_label VARCHAR(100),
@@ -42,14 +42,14 @@ CREATE TABLE roles (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-INSERT INTO roles (role_name, role_label, permissions) VALUES
+INSERT IGNORE INTO roles (role_name, role_label, permissions) VALUES
 ('super_admin', 'Super Admin', '["all"]'),
 ('manager', 'Manager', '["view_all","create","edit","approve","reports","dashboard"]'),
 ('accountant', 'Accountant', '["view_all","create","edit","journal","reports"]'),
 ('site_supervisor', 'Site Supervisor', '["create_site_entry","view_site","reports_site"]'),
 ('entry_operator', 'Entry Operator', '["create_voucher","view_basic"]');
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(200) NOT NULL,
   username VARCHAR(100) NOT NULL UNIQUE,
@@ -67,17 +67,17 @@ CREATE TABLE users (
 );
 
 -- Default admin user
-INSERT INTO users (name, username, email, password_hash, role_id, phone)
+INSERT IGNORE INTO users (name, username, email, password_hash, role_id, phone)
 VALUES (
   'System Administrator',
   'admin@rpbuilders',
   'admin@rpbuilders.com',
-  '$2b$10$rARmz3xy2qLI7Lpa3zgxoeIwdso0PkCwbMzvff2KW88b2BPVs/bti', -- password: RPBUILDERS2026
+  '$2b$10$rARmz3xy2qLI7Lpa3zgxoeIwdso0PkCwbMzvff2KW88b2BPVs/bti',
   1,
-  '9800000000'
+  ''
 );
 
-CREATE TABLE user_site_access (
+CREATE TABLE IF NOT EXISTS user_site_access (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   site_id INT NOT NULL,
@@ -89,7 +89,7 @@ CREATE TABLE user_site_access (
 -- 3. PROJECTS / SITES
 -- ============================================================
 
-CREATE TABLE projects (
+CREATE TABLE IF NOT EXISTS projects (
   id INT PRIMARY KEY AUTO_INCREMENT,
   project_code VARCHAR(50) NOT NULL UNIQUE COMMENT 'e.g. RP-2082-001',
   project_name VARCHAR(500) NOT NULL,
@@ -134,7 +134,7 @@ CREATE TABLE projects (
 -- 4. PARTIES (Thekedar, Supplier, Labour, etc.)
 -- ============================================================
 
-CREATE TABLE parties (
+CREATE TABLE IF NOT EXISTS parties (
   id INT PRIMARY KEY AUTO_INCREMENT,
   party_code VARCHAR(50) NOT NULL UNIQUE,
   party_name VARCHAR(300) NOT NULL,
@@ -180,7 +180,7 @@ CREATE TABLE parties (
 -- 5. EXPENSE CATEGORIES & SUBCATEGORIES
 -- ============================================================
 
-CREATE TABLE expense_categories (
+CREATE TABLE IF NOT EXISTS expense_categories (
   id INT PRIMARY KEY AUTO_INCREMENT,
   code VARCHAR(10) NOT NULL UNIQUE,
   name VARCHAR(200) NOT NULL,
@@ -194,7 +194,7 @@ CREATE TABLE expense_categories (
 );
 
 -- Main Categories
-INSERT INTO expense_categories (id, code, name, name_np, parent_id, icon, sort_order) VALUES
+INSERT IGNORE INTO expense_categories (id, code, name, name_np, parent_id, icon, sort_order) VALUES
 (1, 'SCM', 'Construction Materials', 'निर्माण सामग्री', NULL, 'package', 1),
 (2, 'SLW', 'Site Labour', 'साइट मजदुर', NULL, 'users', 2),
 (3, 'STK', 'Thekedar Payments', 'ठेकेदार भुक्तान', NULL, 'hard-hat', 3),
@@ -224,7 +224,7 @@ INSERT INTO expense_categories (id, code, name, name_np, parent_id, icon, sort_o
 (27, 'MSC', 'Miscellaneous', 'विविध', NULL, 'more-horizontal', 27);
 
 -- Sub-categories for Construction Materials (Parent ID = 1)
-INSERT INTO expense_categories (code, name, name_np, parent_id, sort_order) VALUES
+INSERT IGNORE INTO expense_categories (code, name, name_np, parent_id, sort_order) VALUES
 ('SCM-CEM', 'Cement', 'सिमेन्ट', 1, 1),
 ('SCM-ROD', 'Steel Rod / Rebar', 'डण्डी/रड', 1, 2),
 ('SCM-SND', 'Sand (बालुवा)', 'बालुवा', 1, 3),
@@ -270,7 +270,7 @@ INSERT INTO expense_categories (code, name, name_np, parent_id, sort_order) VALU
 ('FTX-REG', 'Registration Fee', 'दर्ता शुल्क', 25, 4);
 
 -- Income Categories
-INSERT INTO expense_categories (code, name, name_np, parent_id, icon, sort_order, category_type) VALUES
+INSERT IGNORE INTO expense_categories (code, name, name_np, parent_id, icon, sort_order, category_type) VALUES
 ('INC-BIL', 'Client Running Bill / Invoice Payment', 'रनिङ बिल भुक्तानी आम्दानी', NULL, 'file-text', 1, 'income'),
 ('INC-ADV', 'Mobilization / Client Advance', 'मोबिलाइजेसन / क्लाइन्ट पेश्की', NULL, 'dollar-sign', 2, 'income'),
 ('INC-RET', 'Retention Money Release', 'धरौटी रकम फिर्ता प्राप्ति', NULL, 'shield-check', 3, 'income'),
@@ -286,14 +286,14 @@ INSERT INTO expense_categories (code, name, name_np, parent_id, icon, sort_order
 -- 6. BANKS & ACCOUNTS
 -- ============================================================
 
-CREATE TABLE banks (
+CREATE TABLE IF NOT EXISTS banks (
   id INT PRIMARY KEY AUTO_INCREMENT,
   bank_name VARCHAR(200) NOT NULL,
   bank_short VARCHAR(50),
   is_active TINYINT(1) DEFAULT 1
 );
 
-INSERT INTO banks (bank_name, bank_short) VALUES
+INSERT IGNORE INTO banks (bank_name, bank_short) VALUES
 ('Rastriya Banijya Bank', 'RBB'),
 ('Nepal Bank Limited', 'NBL'),
 ('Agriculture Development Bank', 'ADBL'),
@@ -308,7 +308,7 @@ INSERT INTO banks (bank_name, bank_short) VALUES
 ('Machhapuchchhre Bank', 'MBL'),
 ('Cash', 'CASH');
 
-CREATE TABLE company_accounts (
+CREATE TABLE IF NOT EXISTS company_accounts (
   id INT PRIMARY KEY AUTO_INCREMENT,
   account_name VARCHAR(200) NOT NULL COMMENT 'e.g. Main Cash, Office Cash, RBB Account',
   account_type ENUM('cash', 'bank', 'mobile_banking') NOT NULL,
@@ -322,14 +322,14 @@ CREATE TABLE company_accounts (
   FOREIGN KEY (bank_id) REFERENCES banks(id)
 );
 
-INSERT INTO company_accounts (account_name, account_type, bank_id, opening_balance, current_balance)
-VALUES ('Main Cash', 'cash', (SELECT id FROM banks WHERE bank_short='CASH'), 0, 0);
+INSERT IGNORE INTO company_accounts (id, account_name, account_type, bank_id, opening_balance, current_balance)
+VALUES (1, 'Main Cash', 'cash', (SELECT id FROM banks WHERE bank_short='CASH' LIMIT 1), 0, 0);
 
 -- ============================================================
 -- 7. FUND SOURCES (Where money comes from)
 -- ============================================================
 
-CREATE TABLE fund_sources (
+CREATE TABLE IF NOT EXISTS fund_sources (
   id INT PRIMARY KEY AUTO_INCREMENT,
   source_code VARCHAR(50) UNIQUE,
   source_name VARCHAR(300) NOT NULL,
@@ -352,7 +352,7 @@ CREATE TABLE fund_sources (
   FOREIGN KEY (party_id) REFERENCES parties(id)
 );
 
-CREATE TABLE fund_receipts (
+CREATE TABLE IF NOT EXISTS fund_receipts (
   id INT PRIMARY KEY AUTO_INCREMENT,
   receipt_no VARCHAR(50) UNIQUE,
   receipt_date_bs VARCHAR(20) NOT NULL,
@@ -438,10 +438,10 @@ CREATE TABLE IF NOT EXISTS vouchers (
 -- 9. THEKEDAR WORK ORDERS & PAYMENTS
 -- ============================================================
 
-CREATE TABLE thekedar_work_orders (
+CREATE TABLE IF NOT EXISTS thekedar_work_orders (
   id INT PRIMARY KEY AUTO_INCREMENT,
   work_order_no VARCHAR(50) UNIQUE,
-  project_id INT NOT NULL,
+  project_id INT NULL,
   thekedar_id INT NOT NULL COMMENT 'party_id with type=thekedar',
   work_description TEXT NOT NULL,
   work_type VARCHAR(200) COMMENT 'Earthwork, Masonry, etc.',
@@ -467,7 +467,7 @@ CREATE TABLE thekedar_work_orders (
   FOREIGN KEY (created_by) REFERENCES users(id)
 );
 
-CREATE TABLE thekedar_payments (
+CREATE TABLE IF NOT EXISTS thekedar_payments (
   id INT PRIMARY KEY AUTO_INCREMENT,
   work_order_id INT NOT NULL,
   voucher_id INT COMMENT 'Links to main voucher',
@@ -491,7 +491,7 @@ CREATE TABLE thekedar_payments (
 -- 10. MATERIALS / INVENTORY
 -- ============================================================
 
-CREATE TABLE materials (
+CREATE TABLE IF NOT EXISTS materials (
   id INT PRIMARY KEY AUTO_INCREMENT,
   material_code VARCHAR(50) UNIQUE,
   material_name VARCHAR(200) NOT NULL,
@@ -502,7 +502,7 @@ CREATE TABLE materials (
   is_active TINYINT(1) DEFAULT 1
 );
 
-INSERT INTO materials (material_code, material_name, material_name_np, unit, category_code) VALUES
+INSERT IGNORE INTO materials (material_code, material_name, material_name_np, unit, category_code) VALUES
 ('MAT-CEM-001', 'Cement (OPC 43)', 'सिमेन्ट (OPC 43)', 'bag', 'SCM-CEM'),
 ('MAT-CEM-002', 'Cement (OPC 53)', 'सिमेन्ट (OPC 53)', 'bag', 'SCM-CEM'),
 ('MAT-CEM-003', 'White Cement', 'सेतो सिमेन्ट', 'bag', 'SCM-CEM'),
@@ -523,7 +523,7 @@ INSERT INTO materials (material_code, material_name, material_name_np, unit, cat
 ('MAT-PTR-001', 'Petrol', 'पेट्रोल', 'ltr', 'SFU'),
 ('MAT-OIL-001', 'Engine Oil', 'इन्जिन आयल', 'ltr', 'SFU');
 
-CREATE TABLE material_purchases (
+CREATE TABLE IF NOT EXISTS material_purchases (
   id INT PRIMARY KEY AUTO_INCREMENT,
   voucher_id INT,
   project_id INT NOT NULL,
@@ -545,7 +545,7 @@ CREATE TABLE material_purchases (
   FOREIGN KEY (supplier_id) REFERENCES parties(id)
 );
 
-CREATE TABLE material_usage (
+CREATE TABLE IF NOT EXISTS material_usage (
   id INT PRIMARY KEY AUTO_INCREMENT,
   project_id INT NOT NULL,
   material_id INT NOT NULL,
@@ -563,7 +563,7 @@ CREATE TABLE material_usage (
 -- 11. EMPLOYEES & LABOUR
 -- ============================================================
 
-CREATE TABLE employees (
+CREATE TABLE IF NOT EXISTS employees (
   id INT PRIMARY KEY AUTO_INCREMENT,
   emp_code VARCHAR(50) UNIQUE,
   name VARCHAR(200) NOT NULL,
@@ -586,7 +586,7 @@ CREATE TABLE employees (
   FOREIGN KEY (party_id) REFERENCES parties(id)
 );
 
-CREATE TABLE daily_labour_attendance (
+CREATE TABLE IF NOT EXISTS daily_labour_attendance (
   id INT PRIMARY KEY AUTO_INCREMENT,
   project_id INT NOT NULL,
   attendance_date_bs VARCHAR(20) NOT NULL,
@@ -605,7 +605,7 @@ CREATE TABLE daily_labour_attendance (
   FOREIGN KEY (voucher_id) REFERENCES vouchers(id)
 );
 
-CREATE TABLE salary_payments (
+CREATE TABLE IF NOT EXISTS salary_payments (
   id INT PRIMARY KEY AUTO_INCREMENT,
   employee_id INT NOT NULL,
   payment_month_bs VARCHAR(20) NOT NULL COMMENT 'e.g. 2082-05',
@@ -626,7 +626,7 @@ CREATE TABLE salary_payments (
 -- 12. EQUIPMENT
 -- ============================================================
 
-CREATE TABLE equipment (
+CREATE TABLE IF NOT EXISTS equipment (
   id INT PRIMARY KEY AUTO_INCREMENT,
   equipment_code VARCHAR(50) UNIQUE,
   equipment_name VARCHAR(200) NOT NULL,
@@ -646,7 +646,7 @@ CREATE TABLE equipment (
   FOREIGN KEY (current_project_id) REFERENCES projects(id)
 );
 
-CREATE TABLE equipment_usage_log (
+CREATE TABLE IF NOT EXISTS equipment_usage_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   equipment_id INT NOT NULL,
   project_id INT NOT NULL,
@@ -665,7 +665,7 @@ CREATE TABLE equipment_usage_log (
   FOREIGN KEY (project_id) REFERENCES projects(id)
 );
 
-CREATE TABLE equipment_maintenance (
+CREATE TABLE IF NOT EXISTS equipment_maintenance (
   id INT PRIMARY KEY AUTO_INCREMENT,
   equipment_id INT NOT NULL,
   maintenance_date_bs VARCHAR(20) NOT NULL,
@@ -685,7 +685,7 @@ CREATE TABLE equipment_maintenance (
 -- 13. DOUBLE-ENTRY JOURNAL
 -- ============================================================
 
-CREATE TABLE chart_of_accounts (
+CREATE TABLE IF NOT EXISTS chart_of_accounts (
   id INT PRIMARY KEY AUTO_INCREMENT,
   account_code VARCHAR(20) NOT NULL UNIQUE,
   account_name VARCHAR(200) NOT NULL,
@@ -698,7 +698,7 @@ CREATE TABLE chart_of_accounts (
 );
 
 -- Standard chart of accounts
-INSERT INTO chart_of_accounts (account_code, account_name, account_type, is_system) VALUES
+INSERT IGNORE INTO chart_of_accounts (account_code, account_name, account_type, is_system) VALUES
 -- Assets
 ('1000', 'Current Assets', 'asset', 1),
 ('1010', 'Cash in Hand', 'asset', 1),
@@ -748,7 +748,7 @@ INSERT INTO chart_of_accounts (account_code, account_name, account_type, is_syst
 ('7020', 'Bank Charges', 'expense', 1),
 ('7030', 'Tax Expenses', 'expense', 1);
 
-CREATE TABLE journal_entries (
+CREATE TABLE IF NOT EXISTS journal_entries (
   id INT PRIMARY KEY AUTO_INCREMENT,
   entry_no VARCHAR(50) UNIQUE,
   entry_date_bs VARCHAR(20) NOT NULL,
@@ -766,7 +766,7 @@ CREATE TABLE journal_entries (
   FOREIGN KEY (created_by) REFERENCES users(id)
 );
 
-CREATE TABLE journal_entry_lines (
+CREATE TABLE IF NOT EXISTS journal_entry_lines (
   id INT PRIMARY KEY AUTO_INCREMENT,
   journal_id INT NOT NULL,
   account_id INT NOT NULL,
@@ -781,7 +781,7 @@ CREATE TABLE journal_entry_lines (
 -- 14. AUDIT LOG
 -- ============================================================
 
-CREATE TABLE audit_logs (
+CREATE TABLE IF NOT EXISTS audit_logs (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT,
   action ENUM('create','update','delete','login','logout','approve','cancel') NOT NULL,
@@ -795,6 +795,24 @@ CREATE TABLE audit_logs (
 );
 
 -- ============================================================
+-- 15. SCHEMA MIGRATIONS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  version VARCHAR(60) NOT NULL UNIQUE,
+  description VARCHAR(500),
+  applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO schema_migrations (version, description) VALUES
+('v1.0.0', 'Initial construction accounting schema'),
+('v1.0.1', 'Aarthik Barsha (Fiscal Year) and payment audit details'),
+('v1.0.2', 'Automated backup and update engine'),
+('v1.0.3', 'System logo upload, Site & Voucher edit-delete management, and General Journal report'),
+('v2.0.0', 'Hostinger MySQL All-in-One Website, CMS Studio & ERP');
+
+-- ============================================================
 -- VIEWS (for easy reporting)
 -- ============================================================
 
@@ -805,20 +823,40 @@ SELECT
   v.voucher_type,
   v.voucher_date_bs,
   v.voucher_date_ad,
+  v.fiscal_year,
+  v.project_id,
   p.project_name,
   p.project_code,
+  v.party_id,
   py.party_name,
   py.party_type,
+  py.phone AS party_phone,
+  py.pan_no AS party_pan,
+  v.category_id,
   ec.name AS category_name,
+  ec.name_np AS category_name_np,
+  ec.category_type,
+  v.account_id,
   ca.account_name AS paid_from,
+  v.payment_mode,
+  v.bank_name,
+  v.cheque_no,
+  v.cheque_date_bs,
+  v.bank_voucher_no,
+  v.cash_receiver_name,
+  v.cash_receiver_phone,
+  v.cash_handed_by,
+  v.bill_no,
   v.narration,
   v.gross_amount,
+  v.tds_percent,
   v.tds_amount,
   v.net_amount,
-  v.payment_mode,
   v.status,
   u.name AS entered_by_name,
-  ap.name AS approved_by_name
+  ap.name AS approved_by_name,
+  v.approved_at,
+  v.created_at
 FROM vouchers v
 LEFT JOIN projects p ON v.project_id = p.id
 LEFT JOIN parties py ON v.party_id = py.id

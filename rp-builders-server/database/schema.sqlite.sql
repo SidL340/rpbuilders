@@ -724,6 +724,8 @@ SELECT
   py.pan_no AS party_pan,
   v.category_id,
   ec.name AS category_name,
+  ec.name_np AS category_name_np,
+  ec.category_type,
   v.account_id,
   ca.account_name AS paid_from,
   v.payment_mode,

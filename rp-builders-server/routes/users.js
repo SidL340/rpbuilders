@@ -38,6 +38,9 @@ router.post('/', authenticate, authorize('super_admin'), async (req, res) => {
 
     res.status(201).json({ success: true, message: 'User created successfully', data: { id: result.insertId } });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY' || /UNIQUE constraint/i.test(error.message || '')) {
+      return res.status(400).json({ success: false, message: 'Username or email already exists.' });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -77,6 +80,9 @@ router.put('/:id', authenticate, authorize('super_admin'), async (req, res) => {
 // PUT /api/users/:id/toggle-active
 router.put('/:id/toggle-active', authenticate, authorize('super_admin'), async (req, res) => {
   try {
+    if (Number(req.params.id) === Number(req.user.id)) {
+      return res.status(400).json({ success: false, message: 'You cannot disable your own active account.' });
+    }
     await pool.query('UPDATE users SET is_active = NOT is_active WHERE id = ?', [req.params.id]);
     res.json({ success: true, message: 'User status toggled' });
   } catch (error) {

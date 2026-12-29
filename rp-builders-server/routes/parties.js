@@ -198,4 +198,24 @@ router.get('/:id/ledger', authenticate, async (req, res) => {
   }
 });
 
+// GET /api/parties/:id/balance
+router.get('/:id/balance', authenticate, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT p.id, p.party_code, p.party_name, p.opening_balance,
+        COALESCE(b.total_paid, 0) AS total_paid,
+        COALESCE(b.total_received, 0) AS total_received,
+        COALESCE(b.current_balance, p.opening_balance) AS current_balance
+       FROM parties p
+       LEFT JOIN v_party_balance b ON p.id = b.id
+       WHERE p.id = ?`,
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, message: 'Party not found' });
+    res.json({ success: true, data: rows[0] });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 module.exports = router;

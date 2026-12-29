@@ -162,20 +162,24 @@ router.put('/:id', authenticate, async (req, res) => {
 
 // DELETE /api/projects/:id - delete a project site
 router.delete('/:id', authenticate, async (req, res) => {
+  const connection = await pool.getConnection();
   try {
+    await connection.beginTransaction();
     const projectId = req.params.id;
 
     // Check if project exists
-    const [projects] = await pool.query('SELECT * FROM projects WHERE id = ?', [projectId]);
+    const [projects] = await connection.query('SELECT * FROM projects WHERE id = ?', [projectId]);
     if (!projects.length) {
+      await connection.rollback();
       return res.status(404).json({ success: false, message: 'Project site not found' });
     }
 
     // Check if vouchers exist for this project
-    const [voucherCount] = await pool.query('SELECT COUNT(*) as count FROM vouchers WHERE project_id = ?', [projectId]);
-    const cnt = voucherCount[0]?.count || 0;
+    const [voucherCount] = await connection.query('SELECT COUNT(*) as count FROM vouchers WHERE project_id = ?', [projectId]);
+    const cnt = Number(voucherCount[0]?.count || 0);
 
     if (cnt > 0 && req.query.force !== 'true') {
+      await connection.rollback();
       return res.status(400).json({
         success: false,
         hasVouchers: true,
@@ -186,16 +190,31 @@ router.delete('/:id', authenticate, async (req, res) => {
 
     // If force delete is requested, unlink vouchers to prevent orphaned FK constraint
     if (cnt > 0 && req.query.force === 'true') {
-      await pool.query('UPDATE vouchers SET project_id = NULL WHERE project_id = ?', [projectId]);
+      await connection.query('UPDATE vouchers SET project_id = NULL WHERE project_id = ?', [projectId]);
     }
 
-    // Also unlink or remove any work orders
-    await pool.query('UPDATE thekedar_work_orders SET project_id = NULL WHERE project_id = ?', [projectId]).catch(() => {});
+    // Unlink work orders if allowed (schema.sql sets project_id NULL); handle gracefully if legacy DB has NOT NULL
+    try {
+      await connection.query('UPDATE thekedar_work_orders SET project_id = NULL WHERE project_id = ?', [projectId]);
+    } catch (_) {
+      const [woCnt] = await connection.query('SELECT COUNT(*) as count FROM thekedar_work_orders WHERE project_id = ?', [projectId]);
+      if (Number(woCnt[0]?.count || 0) > 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot delete this site because active thekedar work orders are still attached.'
+        });
+      }
+    }
 
-    await pool.query('DELETE FROM projects WHERE id = ?', [projectId]);
+    await connection.query('DELETE FROM projects WHERE id = ?', [projectId]);
+    await connection.commit();
     res.json({ success: true, message: 'Project site deleted successfully' });
   } catch (error) {
+    try { await connection.rollback(); } catch (_) {}
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 

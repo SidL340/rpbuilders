@@ -24,7 +24,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { settingsAPI } from '../../services/api';
+import { authAPI, settingsAPI } from '../../services/api';
 import { formatBSDate, adToBs } from '../../utils/nepaliDate';
 import { useCompany } from '../../contexts/CompanyContext';
 import Loader from '../../components/ui/Loader';
@@ -68,6 +68,10 @@ export default function Settings() {
   const [patchDescription, setPatchDescription] = useState('');
   const [applyingPatch, setApplyingPatch] = useState(false);
 
+  // Password Change State
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [changingPw, setChangingPw] = useState(false);
+
   const loadData = async () => {
     try {
       setLoading(true);
@@ -91,10 +95,38 @@ export default function Settings() {
   useEffect(() => {
     loadData();
     const tab = searchParams.get('tab');
-    if (tab && ['company', 'backup', 'updates'].includes(tab)) {
+    if (tab && ['company', 'security', 'backup', 'updates'].includes(tab)) {
       setActiveTab(tab);
     }
   }, [searchParams]);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (!pwForm.currentPassword || !pwForm.newPassword) {
+      return toast.error('Current and new password are required');
+    }
+    if (pwForm.newPassword.length < 8) {
+      return toast.error('New password must be at least 8 characters');
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      return toast.error('New password and confirmation do not match');
+    }
+    try {
+      setChangingPw(true);
+      const res = await authAPI.changePassword({
+        currentPassword: pwForm.currentPassword,
+        newPassword: pwForm.newPassword,
+      });
+      if (res.data.success) {
+        toast.success('Password updated successfully! Use your new password on next login.');
+        setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update password');
+    } finally {
+      setChangingPw(false);
+    }
+  };
 
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
@@ -241,6 +273,17 @@ export default function Settings() {
             🏢 कम्पनी विवरण
           </button>
           <button
+            onClick={() => setActiveTab('security')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'security'
+                ? 'bg-white text-amber-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5 text-amber-600" />
+            <span>पासवर्ड</span>
+          </button>
+          <button
             onClick={() => setActiveTab('backup')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'backup'
@@ -372,7 +415,7 @@ export default function Settings() {
                   type="text"
                   value={form.company_pan || ''}
                   onChange={(e) => setForm({ ...form, company_pan: e.target.value })}
-                  placeholder="e.g. 601234567"
+                  placeholder="Enter official PAN / VAT"
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
@@ -405,7 +448,7 @@ export default function Settings() {
                   type="text"
                   value={form.company_address || ''}
                   onChange={(e) => setForm({ ...form, company_address: e.target.value })}
-                  placeholder="Kathmandu, Nepal"
+                  placeholder="Chandranigahapur, Rautahat, Madhesh Province, Nepal"
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
@@ -448,6 +491,66 @@ export default function Settings() {
         </div>
       )}
 
+      {/* Tab: Change Password / Account Security */}
+      {activeTab === 'security' && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 sm:p-8 max-w-xl">
+          <div className="border-b border-slate-100 pb-4 mb-5">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-amber-600" />
+              <span>Change Account Password (पासवर्ड परिवर्तन गर्नुहोस्)</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Update your login password immediately after deploying to Hostinger to keep your ERP and CMS secure.
+            </p>
+          </div>
+          <form onSubmit={handleChangePassword} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Current Password *</label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">New Password * (minimum 8 characters)</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Confirm New Password *</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={changingPw}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-sm transition cursor-pointer disabled:opacity-50"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>{changingPw ? 'Updating Password...' : 'Update Password'}</span>
+            </button>
+          </form>
+        </div>
+      )}
+
       {/* Tab 2: Automated Weekly Backup & Security */}
       {activeTab === 'backup' && (
         <div className="space-y-6">
@@ -470,11 +573,11 @@ export default function Settings() {
 
               <button
                 onClick={handleCreateManualBackup}
-                disabled={backingUp}
+                disabled={backingUp || Boolean(backupData.note)}
                 className="inline-flex items-center gap-2 px-5 py-3 bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-black text-xs rounded-2xl shadow-md shadow-emerald-500/30 transition cursor-pointer disabled:opacity-50"
               >
                 <Database className="w-4 h-4" />
-                <span>{backingUp ? 'ब्याकअप बन्दैछ...' : '💾 अहिले नै ब्याकअप लिनुहोस् (Backup Now)'}</span>
+                <span>{backingUp ? 'ब्याकअप बन्दैछ...' : backupData.note ? 'Managed in Hostinger hPanel' : '💾 अहिले नै ब्याकअप लिनुहोस् (Backup Now)'}</span>
               </button>
             </div>
 
@@ -496,13 +599,13 @@ export default function Settings() {
               <div className="p-4 bg-white/5 border border-white/10 rounded-2xl">
                 <div className="flex items-center gap-2 text-blue-400 text-xs font-bold mb-1">
                   <HardDrive className="w-4 h-4" />
-                  <span>डेटाबेस इन्टिग्रिटी (Security)</span>
+                  <span>डेटाबेस इन्जिन (Database Engine)</span>
                 </div>
                 <div className="text-sm font-black text-white">
-                  SQLite WAL • Crash-Proof
+                  {versionData?.databaseEngine || 'SQLite WAL • Crash-Proof'}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-1">
-                  Zero External Server Dependencies
+                  {backupData.note ? 'Hostinger Managed Backups / phpMyAdmin' : 'Zero External Server Dependencies'}
                 </div>
               </div>
 
@@ -580,7 +683,7 @@ export default function Settings() {
                   {(!backupData.backups || backupData.backups.length === 0) && (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-slate-400">
-                        कुनै ब्याकअप फाइल भेटिएन। माथिको "अहिले नै ब्याकअप लिनुहोस्" बटन थिच्नुहोस्।
+                        {backupData.note || 'कुनै ब्याकअप फाइल भेटिएन। माथिको "अहिले नै ब्याकअप लिनुहोस्" बटन थिच्नुहोस्।'}
                       </td>
                     </tr>
                   )}
@@ -605,11 +708,11 @@ export default function Settings() {
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-white">R.P. Builders ERP — Software Update Center</h3>
                     <span className="bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
-                      v1.0.0 (Latest)
+                      v{versionData?.version || '2.0.0'} (Latest)
                     </span>
                   </div>
                   <p className="text-xs text-purple-200 mt-0.5">
-                    Official Desktop System Maintenance & Upgrades
+                    {versionData?.releaseType || 'Hostinger All-in-One Web Edition'}
                   </p>
                 </div>
               </div>
@@ -652,7 +755,7 @@ export default function Settings() {
 
               <div className="p-3 bg-white/5 border border-white/10 rounded-2xl">
                 <span className="text-purple-300 text-[10px] block">Software Edition:</span>
-                <span className="font-bold text-white mt-0.5 block">Desktop Native (.exe)</span>
+                <span className="font-bold text-white mt-0.5 block">{versionData?.releaseType || 'Hostinger All-in-One Web Edition'}</span>
               </div>
 
               <div className="p-3 bg-white/5 border border-white/10 rounded-2xl">

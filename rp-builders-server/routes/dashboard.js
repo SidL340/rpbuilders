@@ -16,12 +16,12 @@ router.get('/stats', authenticate, async (req, res) => {
     res.json({
       success: true,
       data: {
-        active_projects: projectCount[0].active_projects,
-        pending_approvals: pendingVouchers[0].pending_approvals,
-        total_expenses: totalSpent[0].total_expenses,
-        cash_balance: cashBalance[0].cash_balance,
-        thekedar_payable: thekedarDue[0].thekedar_payable,
-        total_funds_received: fundsReceived[0].total_funds
+        active_projects: Number(projectCount[0]?.active_projects || 0),
+        pending_approvals: Number(pendingVouchers[0]?.pending_approvals || 0),
+        total_expenses: Number(totalSpent[0]?.total_expenses || 0),
+        cash_balance: Number(cashBalance[0]?.cash_balance || 0),
+        thekedar_payable: Number(thekedarDue[0]?.thekedar_payable || 0),
+        total_funds_received: Number(fundsReceived[0]?.total_funds || 0)
       }
     });
   } catch (error) {
@@ -34,15 +34,15 @@ router.get('/monthly-expenses', authenticate, async (req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT 
-        LEFT(voucher_date_bs, 7) as month_bs,
-        SUM(net_amount) as total_expense
+        LEFT(voucher_date_bs, 7) AS month_bs,
+        SUM(net_amount) AS total_expense
       FROM vouchers
       WHERE voucher_type = 'payment' AND status = 'approved'
       GROUP BY LEFT(voucher_date_bs, 7)
-      ORDER BY month_bs ASC
+      ORDER BY month_bs DESC
       LIMIT 12
     `);
-    res.json({ success: true, data: rows });
+    res.json({ success: true, data: rows.reverse().map(r => ({ ...r, total_expense: Number(r.total_expense || 0) })) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -79,7 +79,7 @@ router.get('/project-overview', authenticate, async (req, res) => {
         CASE WHEN p.budget_total > 0 THEN (COALESCE(s.total_spent, 0) / p.budget_total) * 100 ELSE 0 END as percent_used
       FROM projects p
       LEFT JOIN v_project_expense_summary s ON p.id = s.project_id
-      ORDER BY p.status = 'active' DESC, p.id DESC
+      ORDER BY CASE WHEN p.status = 'active' THEN 0 ELSE 1 END, p.id DESC
       LIMIT 8
     `);
     res.json({ success: true, data: rows });

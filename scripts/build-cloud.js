@@ -22,11 +22,11 @@ console.log(`📁 Server Dir: ${serverDir}`);
 console.log('\n📦 Step 1: Preparing and building React Vite Frontend...');
 try {
   if (!fs.existsSync(path.join(clientDir, 'node_modules')) || !fs.existsSync(path.join(clientDir, 'node_modules', '.bin', 'vite'))) {
-    console.log('Installing client dependencies (including Vite)...');
-    execSync('npm install --include=dev', {
+    console.log('Installing client dependencies (including Vite, skipping Electron binary)...');
+    execSync('npm install --include=dev --no-audit --no-fund', {
       cwd: clientDir,
       stdio: 'inherit',
-      env: { ...process.env, NODE_ENV: 'development' }
+      env: { ...process.env, NODE_ENV: 'development', ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
     });
   }
 
@@ -67,9 +67,16 @@ try {
 // 3. Ensure server dependencies are installed
 console.log('\n🛠️ Step 3: Verifying backend server dependencies...');
 try {
-  if (!fs.existsSync(path.join(serverDir, 'node_modules')) || !fs.existsSync(path.join(serverDir, 'node_modules', 'express'))) {
-    console.log('Installing server dependencies in rp-builders-server...');
-    execSync('npm install', { cwd: serverDir, stdio: 'inherit' });
+  const needsInstall = !fs.existsSync(path.join(serverDir, 'node_modules')) ||
+    !fs.existsSync(path.join(serverDir, 'node_modules', 'express')) ||
+    !fs.existsSync(path.join(serverDir, 'node_modules', 'mysql2'));
+  if (needsInstall || process.env.NODE_ENV === 'production') {
+    console.log('Installing server production dependencies in rp-builders-server...');
+    execSync('npm install --omit=dev --no-audit --no-fund', {
+      cwd: serverDir,
+      stdio: 'inherit',
+      env: { ...process.env, npm_config_optional: 'false' }
+    });
   }
   console.log('✅ Server environment ready!');
 } catch (err) {

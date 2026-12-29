@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const {
+  calculateFiscalYear,
+  toSqlDate,
+  generateNextVoucherNo,
+  safeRollback,
+} = require('../utils/voucherHelper');
 
 // GET /api/thekedar/work-orders
 router.get('/work-orders', authenticate, async (req, res) => {
@@ -122,12 +128,59 @@ router.get('/work-orders/:id', authenticate, async (req, res) => {
   }
 });
 
+// PUT /api/thekedar/work-orders/:id
+router.put('/work-orders/:id', authenticate, async (req, res) => {
+  try {
+    const {
+      work_description, work_type, unit, quantity, unit_rate,
+      total_contract_amount, retention_percent, tds_percent,
+      completion_percent, start_date_bs, start_date_ad,
+      end_date_bs, end_date_ad, status, notes
+    } = req.body;
+    await pool.query(
+      `UPDATE thekedar_work_orders SET
+        work_description = ?, work_type = ?, unit = ?, quantity = ?, unit_rate = ?,
+        total_contract_amount = ?, retention_percent = ?, tds_percent = ?,
+        completion_percent = ?, start_date_bs = ?, start_date_ad = ?,
+        end_date_bs = ?, end_date_ad = ?, status = ?, notes = ?
+       WHERE id = ?`,
+      [
+        work_description, work_type || null, unit || null, quantity || null, unit_rate || null,
+        total_contract_amount || 0, retention_percent || 0, tds_percent || 1.5,
+        completion_percent || 0, start_date_bs || null, start_date_ad ? toSqlDate(start_date_ad) : null,
+        end_date_bs || null, end_date_ad ? toSqlDate(end_date_ad) : null, status || 'active', notes || null,
+        req.params.id
+      ]
+    );
+    res.json({ success: true, message: 'Work order updated' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/thekedar/work-orders/:id/payments
+router.get('/work-orders/:id/payments', authenticate, async (req, res) => {
+  try {
+    const [payments] = await pool.query(
+      `SELECT tp.*, v.voucher_no, v.payment_mode
+       FROM thekedar_payments tp
+       LEFT JOIN vouchers v ON tp.voucher_id = v.id
+       WHERE tp.work_order_id = ?
+       ORDER BY tp.id DESC`,
+      [req.params.id]
+    );
+    res.json({ success: true, data: payments });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // POST /api/thekedar/work-orders/:id/payments
 router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const workOrderId = req.params.id;
     const {
       payment_date_bs, payment_date_ad, bill_no,
@@ -136,39 +189,45 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
       work_completion_percent, remarks, account_id, payment_mode = 'cash'
     } = req.body;
 
+    if (!payment_date_bs || !account_id || !gross_amount) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Payment date, account, and gross amount are required' });
+    }
+
     const [wo] = await connection.query('SELECT * FROM thekedar_work_orders WHERE id = ?', [workOrderId]);
-    if (wo.length === 0) return res.status(404).json({ success: false, message: 'Work order not found' });
+    if (wo.length === 0) {
+      await safeRollback(connection);
+      return res.status(404).json({ success: false, message: 'Work order not found' });
+    }
 
     const gross = parseFloat(gross_amount);
-    const ret = parseFloat(retention_amount || 0);
-    const tds = parseFloat(tds_amount || 0);
-    const advAdj = parseFloat(advance_adjusted || 0);
-    const net = gross - ret - tds - advAdj;
+    const ret = parseFloat(retention_amount || 0) || 0;
+    const tds = parseFloat(tds_amount || 0) || 0;
+    const advAdj = parseFloat(advance_adjusted || 0) || 0;
+    const net = Math.round((gross - ret - tds - advAdj) * 100) / 100;
+    const tdsPct = gross > 0 ? Math.round((tds / gross) * 10000) / 100 : 0;
 
-    const yearBs = payment_date_bs.substring(0, 4) || '2082';
-    const dateAd = payment_date_ad || new Date().toISOString().split('T')[0];
+    const fiscalYear = calculateFiscalYear(payment_date_bs);
+    const dateAd = toSqlDate(payment_date_ad);
 
-    // Create Voucher
-    const [vcnt] = await connection.query('SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?', [`PV-${yearBs}-%`]);
-    const voucher_no = `PV-${yearBs}-${String(vcnt[0].count + 1).padStart(4, '0')}`;
-
-    // Get Thekedar Expense Category
-    const [cat] = await connection.query('SELECT id FROM expense_categories WHERE code="STK"');
+    // Create collision-free Voucher
+    const voucher_no = await generateNextVoucherNo(connection, 'payment', payment_date_bs);
+    const [cat] = await connection.query("SELECT id FROM expense_categories WHERE code = 'STK'");
 
     const [vResult] = await connection.query(
       `INSERT INTO vouchers (
-        voucher_no, voucher_type, voucher_date_bs, voucher_date_ad,
+        voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
         project_id, party_id, account_id, payment_mode,
         category_id, narration,
         gross_amount, tds_percent, tds_amount, net_amount,
         bill_no, remarks, status, approved_by, approved_at, entered_by
-      ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?)`,
+      ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?)`,
       [
-        voucher_no, payment_date_bs, dateAd,
+        voucher_no, payment_date_bs, dateAd, fiscalYear,
         wo[0].project_id, wo[0].thekedar_id, account_id, payment_mode,
         cat[0]?.id || null,
         `Thekedar Payment (${payment_type}) - WO #${wo[0].work_order_no}: ${remarks || wo[0].work_description}`,
-        gross, (tds / gross) * 100 || 0, tds, net,
+        gross, tdsPct, tds, net,
         bill_no || null, remarks || null, req.user.id, req.user.id
       ]
     );
@@ -193,11 +252,11 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
     await connection.query(
       `UPDATE thekedar_work_orders SET
         total_paid = total_paid + ?,
-        advance_paid = GREATEST(0, advance_paid - ?),
+        advance_paid = CASE WHEN advance_paid - ? > 0 THEN advance_paid - ? ELSE 0 END,
         completion_percent = COALESCE(?, completion_percent),
         status = CASE WHEN ? = 'final_bill' THEN 'completed' ELSE status END
        WHERE id = ?`,
-      [net, advAdj, work_completion_percent || null, payment_type, workOrderId]
+      [net, advAdj, advAdj, work_completion_percent || null, payment_type, workOrderId]
     );
 
     // Update account balance
@@ -212,7 +271,7 @@ router.post('/work-orders/:id/payments', authenticate, async (req, res) => {
       message: `Thekedar payment of NPR ${net} recorded successfully with Voucher #${voucher_no}`
     });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
   } finally {
     connection.release();

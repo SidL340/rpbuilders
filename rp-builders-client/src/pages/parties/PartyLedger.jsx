@@ -171,7 +171,11 @@ export default function PartyLedger() {
               {company?.company_name || 'R.P. BUILDERS PVT. LTD.'}
             </h2>
             <p className="text-xs text-slate-700 mt-0.5">{company?.company_name_np || 'आर. पी. विल्डर्स प्रा. लि.'}</p>
-            <p className="text-[10px] text-slate-500">{company?.company_address || company?.address || 'Kathmandu, Nepal'} • Phone: {company?.company_phone || '9800000000'} • PAN: {company?.company_pan || '601234567'}</p>
+            <p className="text-[10px] text-slate-500">
+              {company?.company_address || company?.address || 'Chandranigahapur, Rautahat, Madhesh Province, Nepal'}
+              {company?.company_phone ? ` • Phone: ${company.company_phone}` : ''}
+              {company?.company_pan ? ` • PAN: ${company.company_pan}` : ''}
+            </p>
           </div>
         </div>
         <h3 className="text-lg font-black mt-2 underline uppercase tracking-wide">

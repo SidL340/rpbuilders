@@ -2,19 +2,28 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const {
+  calculateFiscalYear,
+  toSqlDate,
+  generateNextVoucherNo,
+  safeRollback,
+} = require('../utils/voucherHelper');
 
-// GET /api/funds/sources
+// GET /api/funds/sources (ONLY_FULL_GROUP_BY safe on MySQL 8 & SQLite)
 router.get('/sources', authenticate, async (req, res) => {
   try {
     const [rows] = await pool.query(`
-      SELECT fs.*, p.party_name, p.phone as party_phone,
-             COALESCE(SUM(fr.amount), 0) AS total_received,
-             fs.total_sanctioned_amount - COALESCE(SUM(fr.amount), 0) AS remaining_sanctioned
+      SELECT fs.*, p.party_name, p.phone AS party_phone,
+             COALESCE(fr.total_received, 0) AS total_received,
+             fs.total_sanctioned_amount - COALESCE(fr.total_received, 0) AS remaining_sanctioned
       FROM fund_sources fs
       LEFT JOIN parties p ON fs.party_id = p.id
-      LEFT JOIN fund_receipts fr ON fs.id = fr.fund_source_id
+      LEFT JOIN (
+        SELECT fund_source_id, SUM(amount) AS total_received
+        FROM fund_receipts
+        GROUP BY fund_source_id
+      ) fr ON fs.id = fr.fund_source_id
       WHERE fs.is_active = 1
-      GROUP BY fs.id
       ORDER BY fs.id DESC
     `);
     res.json({ success: true, data: rows });
@@ -86,9 +95,9 @@ router.get('/receipts', authenticate, async (req, res) => {
 // POST /api/funds/receipts - receive money & create auto-receipt voucher
 router.post('/receipts', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const {
       fund_source_id, receipt_date_bs, receipt_date_ad,
       amount, payment_mode = 'cash', account_id,
@@ -96,14 +105,29 @@ router.post('/receipts', authenticate, async (req, res) => {
     } = req.body;
 
     if (!fund_source_id || !receipt_date_bs || !amount || !account_id) {
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'Source, date, amount, and account are required' });
     }
 
-    const yearBs = receipt_date_bs.substring(0, 4) || '2082';
-    const [cnt] = await connection.query('SELECT COUNT(*) as count FROM fund_receipts WHERE receipt_no LIKE ?', [`FR-${yearBs}-%`]);
-    const receipt_no = `FR-${yearBs}-${String(cnt[0].count + 1).padStart(4, '0')}`;
+    const numericAmount = parseFloat(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Amount must be a positive number' });
+    }
 
-    const dateAd = receipt_date_ad || new Date().toISOString().split('T')[0];
+    const yearBs = String(receipt_date_bs).substring(0, 4) || '2083';
+    const [cnt] = await connection.query('SELECT COUNT(*) as count FROM fund_receipts WHERE receipt_no LIKE ?', [`FR-${yearBs}-%`]);
+    let seq = Number(cnt[0]?.count || 0) + 1;
+    let receipt_no = `FR-${yearBs}-${String(seq).padStart(4, '0')}`;
+    let [frExists] = await connection.query('SELECT id FROM fund_receipts WHERE receipt_no = ?', [receipt_no]);
+    while (frExists && frExists.length > 0) {
+      seq += 1;
+      receipt_no = `FR-${yearBs}-${String(seq).padStart(4, '0')}`;
+      [frExists] = await connection.query('SELECT id FROM fund_receipts WHERE receipt_no = ?', [receipt_no]);
+    }
+
+    const fiscalYear = calculateFiscalYear(receipt_date_bs);
+    const dateAd = toSqlDate(receipt_date_ad);
 
     const [frResult] = await connection.query(
       `INSERT INTO fund_receipts (
@@ -112,7 +136,7 @@ router.post('/receipts', authenticate, async (req, res) => {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         receipt_no, receipt_date_bs, dateAd, fund_source_id,
-        amount, payment_mode, account_id, bank_ref || null, cheque_no || null,
+        numericAmount, payment_mode, account_id, bank_ref || null, cheque_no || null,
         description || null, req.user.id
       ]
     );
@@ -120,28 +144,26 @@ router.post('/receipts', authenticate, async (req, res) => {
     // Update account balance
     await connection.query(
       'UPDATE company_accounts SET current_balance = current_balance + ? WHERE id = ?',
-      [amount, account_id]
+      [numericAmount, account_id]
     );
 
     // Also create a Receipt Voucher automatically for bookkeeping
-    const [vcnt] = await connection.query('SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?', [`RV-${yearBs}-%`]);
-    const voucher_no = `RV-${yearBs}-${String(vcnt[0].count + 1).padStart(4, '0')}`;
-
+    const voucher_no = await generateNextVoucherNo(connection, 'receipt', receipt_date_bs);
     const [fs] = await connection.query('SELECT * FROM fund_sources WHERE id = ?', [fund_source_id]);
 
     await connection.query(
       `INSERT INTO vouchers (
-        voucher_no, voucher_type, voucher_date_bs, voucher_date_ad,
+        voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
         party_id, account_id, fund_source_id, payment_mode, cheque_no, reference_no,
         narration, gross_amount, tds_percent, tds_amount, net_amount,
         status, approved_by, approved_at, entered_by
-      ) VALUES (?, 'receipt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'approved', ?, NOW(), ?)`,
+      ) VALUES (?, 'receipt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'approved', ?, NOW(), ?)`,
       [
-        voucher_no, receipt_date_bs, dateAd,
+        voucher_no, receipt_date_bs, dateAd, fiscalYear,
         fs[0]?.party_id || null, account_id, fund_source_id,
         payment_mode, cheque_no || null, bank_ref || null,
         description || `Fund receipt from ${fs[0]?.source_name || 'Source'}`,
-        amount, amount, req.user.id, req.user.id
+        numericAmount, numericAmount, req.user.id, req.user.id
       ]
     );
 
@@ -153,7 +175,7 @@ router.post('/receipts', authenticate, async (req, res) => {
       data: { id: frResult.insertId, receipt_no }
     });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
   } finally {
     connection.release();

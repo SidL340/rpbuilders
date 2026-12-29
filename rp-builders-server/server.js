@@ -12,7 +12,10 @@ app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
-app.use(cors({ origin: process.env.CORS_ORIGIN || '*', credentials: true }));
+const corsOrigin = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
+  ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
+  : true;
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
@@ -40,12 +43,21 @@ app.use('/api/cms',        require('./routes/cms'));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ─── Health Check ─────────────────────────────────────────────
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  const pool = require('./config/database');
+  let dbPing = 'ok';
+  try {
+    await pool.query('SELECT 1 AS ok');
+  } catch (e) {
+    dbPing = 'error';
+  }
   res.json({
-    status: 'OK',
+    status: dbPing === 'ok' ? 'OK' : 'DEGRADED',
     message: 'R.P. Builders Server is running',
+    dbEngine: pool.dbEngine || (pool.isCloud ? 'mysql' : 'sqlite'),
+    dbStatus: dbPing === 'ok' ? (pool.dbStatus || 'connected') : 'unreachable',
     time: new Date().toISOString(),
-    version: '1.0.0'
+    version: '2.0.0'
   });
 });
 
@@ -61,7 +73,8 @@ app.use((req, res, next) => {
 // ─── Error Handler ────────────────────────────────────────────
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  res.status(err.status || 500).json({
+  const isUploadError = err.name === 'MulterError' || /Only JPG, PNG/i.test(err.message || '');
+  res.status(isUploadError ? 400 : (err.status || 500)).json({
     success: false,
     message: err.message || 'Internal Server Error',
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack })

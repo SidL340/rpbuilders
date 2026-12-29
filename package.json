@@ -1,7 +1,7 @@
 {
   "name": "rp-builders-erp",
-  "version": "1.0.0",
-  "description": "R.P. Builders Pvt Ltd — Cloud Accounting & Site Management ERP",
+  "version": "2.0.0",
+  "description": "R.P. Builders Pvt. Ltd. — All-in-One Website, CMS & Construction Accounting ERP (Hostinger Ready)",
   "main": "rp-builders-server/server.js",
   "scripts": {
     "build": "node scripts/build-cloud.js",

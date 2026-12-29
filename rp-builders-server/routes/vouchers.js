@@ -2,17 +2,12 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { authenticate, authorize } = require('../middleware/auth');
-
-function calculateFiscalYear(bsDate) {
-  if (!bsDate) return '2083/84';
-  const parts = bsDate.split('-');
-  const y = parseInt(parts[0], 10) || 2083;
-  const m = parseInt(parts[1], 10) || 5;
-  if (m >= 4) {
-    return `${y}/${String(y + 1).slice(-2)}`;
-  }
-  return `${y - 1}/${String(y).slice(-2)}`;
-}
+const {
+  calculateFiscalYear,
+  toSqlDate,
+  generateNextVoucherNo,
+  safeRollback,
+} = require('../utils/voucherHelper');
 
 // GET /api/vouchers - list with rich filters & pagination
 router.get('/', authenticate, async (req, res) => {
@@ -176,9 +171,9 @@ router.get('/daybook', authenticate, async (req, res) => {
 // POST /api/vouchers - create voucher
 router.post('/', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const {
       voucher_type = 'payment',
       voucher_date_bs,
@@ -208,48 +203,31 @@ router.post('/', authenticate, async (req, res) => {
     } = req.body;
 
     if (!voucher_date_bs || !account_id || !narration || !gross_amount) {
+      await safeRollback(connection);
       return res.status(400).json({
         success: false,
         message: 'Date, account, narration, and gross amount are required'
       });
     }
 
-    const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
-
-    // Auto-generate voucher_no: PV-2083-0001
-    const prefixMap = {
-      payment: 'PV', receipt: 'RV', journal: 'JV',
-      contra: 'CV', debit_note: 'DN', credit_note: 'CN'
-    };
-    const prefix = prefixMap[voucher_type] || 'VR';
-    const yearBs = (voucher_date_bs || '').substring(0, 4) || '2083';
-
-    const [cntRes] = await connection.query(
-      `SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?`,
-      [`${prefix}-${yearBs}-%`]
-    );
-    let nextSeqNum = (cntRes[0]?.count || 0) + 1;
-    let voucher_no = `${prefix}-${yearBs}-${String(nextSeqNum).padStart(4, '0')}`;
-    let [exists] = await connection.query('SELECT id FROM vouchers WHERE voucher_no = ?', [voucher_no]);
-    while (exists && exists.length > 0) {
-      nextSeqNum++;
-      voucher_no = `${prefix}-${yearBs}-${String(nextSeqNum).padStart(4, '0')}`;
-      [exists] = await connection.query('SELECT id FROM vouchers WHERE voucher_no = ?', [voucher_no]);
+    const gross = parseFloat(gross_amount);
+    if (!Number.isFinite(gross) || gross <= 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Gross amount must be a positive number' });
     }
 
+    const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
+    const voucher_no = await generateNextVoucherNo(connection, voucher_type, voucher_date_bs);
+
     // Calculations
-    const gross = parseFloat(gross_amount);
-    const tdsPct = parseFloat(tds_percent || 0);
+    const tdsPct = parseFloat(tds_percent || 0) || 0;
     const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-    const netAmount = gross - tdsAmount;
+    const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
 
     // Status
     const initialStatus = auto_approve ? 'approved' : 'draft';
     const approvedBy = auto_approve ? req.user.id : null;
-    const approvedAt = auto_approve ? new Date().toISOString() : null;
-
-    // Convert date AD if missing
-    const dateAd = voucher_date_ad || new Date().toISOString().split('T')[0];
+    const dateAd = toSqlDate(voucher_date_ad);
 
     const [insertResult] = await connection.query(
       `INSERT INTO vouchers (
@@ -261,7 +239,7 @@ router.post('/', authenticate, async (req, res) => {
         gross_amount, tds_percent, tds_amount, net_amount,
         status, approved_by, approved_at,
         bill_image_path, bill_no, remarks, entered_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${auto_approve ? 'NOW()' : 'NULL'}, ?, ?, ?, ?)`,
       [
         voucher_no, voucher_type, voucher_date_bs, dateAd, computedFiscalYear,
         project_id || null, party_id || null, account_id, fund_source_id || null,
@@ -269,7 +247,7 @@ router.post('/', authenticate, async (req, res) => {
         cash_receiver_name || null, cash_receiver_phone || null, cash_handed_by || null, reference_no || null,
         category_id || null, narration,
         gross, tdsPct, tdsAmount, netAmount,
-        initialStatus, approvedBy, approvedAt,
+        initialStatus, approvedBy,
         bill_image_path || null, bill_no || null, remarks || null, req.user.id
       ]
     );
@@ -304,27 +282,24 @@ router.post('/', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 
 // POST /api/vouchers/bulk - Batch import past fiscal year expenses and income
 router.post('/bulk', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const list = Array.isArray(req.body) ? req.body : req.body.vouchers;
     if (!Array.isArray(list) || list.length === 0) {
-      await connection.rollback();
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'No voucher items provided for bulk import' });
     }
-
-    const prefixMap = {
-      payment: 'PV', receipt: 'RV', journal: 'JV',
-      contra: 'CV', debit_note: 'DN', credit_note: 'CN'
-    };
 
     const insertedVouchers = [];
 
@@ -346,54 +321,51 @@ router.post('/bulk', authenticate, async (req, res) => {
         bill_no,
         remarks,
         cheque_no,
+        cheque_date_bs,
         bank_name,
+        bank_voucher_no,
+        cash_receiver_name,
+        cash_receiver_phone,
+        cash_handed_by,
+        reference_no,
       } = item;
 
       if (!voucher_date_bs || !account_id || !narration || !gross_amount) {
         throw new Error(`Row ${i + 1}: Date (BS), Account, Narration, and Gross Amount are mandatory`);
       }
 
-      const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
-      const prefix = prefixMap[voucher_type] || 'VR';
-      const yearBs = (voucher_date_bs || '').substring(0, 4) || '2083';
-
-      const [cntRes] = await connection.query(
-        `SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?`,
-        [`${prefix}-${yearBs}-%`]
-      );
-      let nextSeqNum = (cntRes[0]?.count || 0) + 1;
-      let voucher_no = `${prefix}-${yearBs}-${String(nextSeqNum).padStart(4, '0')}`;
-      let [exists] = await connection.query('SELECT id FROM vouchers WHERE voucher_no = ?', [voucher_no]);
-      while (exists && exists.length > 0) {
-        nextSeqNum++;
-        voucher_no = `${prefix}-${yearBs}-${String(nextSeqNum).padStart(4, '0')}`;
-        [exists] = await connection.query('SELECT id FROM vouchers WHERE voucher_no = ?', [voucher_no]);
+      const gross = parseFloat(gross_amount);
+      if (!Number.isFinite(gross) || gross <= 0) {
+        throw new Error(`Row ${i + 1}: Gross Amount must be a positive number`);
       }
 
-      const gross = parseFloat(gross_amount);
-      const tdsPct = parseFloat(tds_percent || 0);
-      const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-      const netAmount = gross - tdsAmount;
+      const computedFiscalYear = fiscal_year || calculateFiscalYear(voucher_date_bs);
+      const voucher_no = await generateNextVoucherNo(connection, voucher_type, voucher_date_bs);
 
-      const dateAd = voucher_date_ad || new Date().toISOString().split('T')[0];
+      const tdsPct = parseFloat(tds_percent || 0) || 0;
+      const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
+      const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
+      const dateAd = toSqlDate(voucher_date_ad);
 
       const [insertResult] = await connection.query(
         `INSERT INTO vouchers (
           voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
           project_id, party_id, account_id,
-          payment_mode, cheque_no, bank_name,
+          payment_mode, cheque_no, cheque_date_bs, bank_name, bank_voucher_no,
+          cash_receiver_name, cash_receiver_phone, cash_handed_by, reference_no,
           category_id, narration,
           gross_amount, tds_percent, tds_amount, net_amount,
           status, approved_by, approved_at,
           bill_no, remarks, entered_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, NOW(), ?, ?, ?)`,
         [
           voucher_no, voucher_type, voucher_date_bs, dateAd, computedFiscalYear,
           project_id || null, party_id || null, account_id,
-          payment_mode, cheque_no || null, bank_name || null,
+          payment_mode, cheque_no || null, cheque_date_bs || null, bank_name || null, bank_voucher_no || null,
+          cash_receiver_name || null, cash_receiver_phone || null, cash_handed_by || null, reference_no || null,
           category_id || null, narration,
           gross, tdsPct, tdsAmount, netAmount,
-          'approved', req.user.id, new Date().toISOString(),
+          req.user.id,
           bill_no || null, remarks || null, req.user.id
         ]
       );
@@ -426,8 +398,10 @@ router.post('/bulk', authenticate, async (req, res) => {
       data: insertedVouchers
     });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 
@@ -436,7 +410,7 @@ router.get('/:id', authenticate, async (req, res) => {
   try {
     const [rows] = await pool.query(`SELECT * FROM v_voucher_summary WHERE id = ?`, [req.params.id]);
     if (!rows.length) {
-      return res.status(400).json({ success: false, message: 'Voucher not found' });
+      return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
     res.json({ success: true, data: rows[0] });
   } catch (error) {
@@ -447,21 +421,23 @@ router.get('/:id', authenticate, async (req, res) => {
 // PUT /api/vouchers/:id/approve - approve voucher
 router.put('/:id/approve', authenticate, authorize('manager', 'super_admin'), async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const [vouchers] = await connection.query('SELECT * FROM vouchers WHERE id = ?', [req.params.id]);
     if (!vouchers.length) {
+      await safeRollback(connection);
       return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
     const voucher = vouchers[0];
     if (voucher.status === 'approved') {
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'Voucher is already approved' });
     }
 
     await connection.query(
-      'UPDATE vouchers SET status = ?, approved_by = ?, approved_at = ? WHERE id = ?',
-      ['approved', req.user.id, new Date().toISOString(), req.params.id]
+      'UPDATE vouchers SET status = ?, approved_by = ?, approved_at = NOW() WHERE id = ?',
+      ['approved', req.user.id, req.params.id]
     );
 
     if (voucher.voucher_type === 'payment') {
@@ -479,23 +455,27 @@ router.put('/:id/approve', authenticate, authorize('manager', 'super_admin'), as
     await connection.commit();
     res.json({ success: true, message: 'Voucher approved successfully' });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 
 // PUT /api/vouchers/:id/cancel - cancel voucher
 router.put('/:id/cancel', authenticate, authorize('manager', 'super_admin'), async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const [vouchers] = await connection.query('SELECT * FROM vouchers WHERE id = ?', [req.params.id]);
     if (!vouchers.length) {
+      await safeRollback(connection);
       return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
     const voucher = vouchers[0];
     if (voucher.status === 'cancelled') {
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'Voucher is already cancelled' });
     }
 
@@ -518,20 +498,22 @@ router.put('/:id/cancel', authenticate, authorize('manager', 'super_admin'), asy
     await connection.commit();
     res.json({ success: true, message: 'Voucher cancelled successfully' });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 
 // PUT /api/vouchers/:id - edit voucher entry with automatic account balance re-balancing
 router.put('/:id', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const [vouchers] = await connection.query('SELECT * FROM vouchers WHERE id = ?', [req.params.id]);
     if (!vouchers.length) {
-      await connection.rollback();
+      await safeRollback(connection);
       return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
     const oldVoucher = vouchers[0];
@@ -565,12 +547,16 @@ router.put('/:id', authenticate, async (req, res) => {
 
     const vType = voucher_type || oldVoucher.voucher_type;
     const gross = gross_amount !== undefined ? parseFloat(gross_amount) : parseFloat(oldVoucher.gross_amount);
-    const tdsPct = tds_percent !== undefined ? parseFloat(tds_percent) : parseFloat(oldVoucher.tds_percent || 0);
+    if (!Number.isFinite(gross) || gross <= 0) {
+      await safeRollback(connection);
+      return res.status(400).json({ success: false, message: 'Gross amount must be a positive number' });
+    }
+    const tdsPct = tds_percent !== undefined ? (parseFloat(tds_percent) || 0) : (parseFloat(oldVoucher.tds_percent) || 0);
     const tdsAmount = Math.round((gross * tdsPct / 100) * 100) / 100;
-    const netAmount = gross - tdsAmount;
+    const netAmount = Math.round((gross - tdsAmount) * 100) / 100;
     const vDateBs = voucher_date_bs || oldVoucher.voucher_date_bs;
     const computedFY = fiscal_year || calculateFiscalYear(vDateBs);
-    const vDateAd = voucher_date_ad || oldVoucher.voucher_date_ad;
+    const vDateAd = voucher_date_ad ? toSqlDate(voucher_date_ad) : toSqlDate(oldVoucher.voucher_date_ad);
     const targetAccountId = account_id || oldVoucher.account_id;
     const targetStatus = status || oldVoucher.status;
 
@@ -646,20 +632,22 @@ router.put('/:id', authenticate, async (req, res) => {
       data: { id: req.params.id, net_amount: netAmount }
     });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 
 // DELETE /api/vouchers/:id - delete voucher entry with account balance reversal
 router.delete('/:id', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const [vouchers] = await connection.query('SELECT * FROM vouchers WHERE id = ?', [req.params.id]);
     if (!vouchers.length) {
-      await connection.rollback();
+      await safeRollback(connection);
       return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
     const voucher = vouchers[0];
@@ -684,8 +672,10 @@ router.delete('/:id', authenticate, async (req, res) => {
 
     res.json({ success: true, message: 'Voucher deleted successfully' });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    connection.release();
   }
 });
 

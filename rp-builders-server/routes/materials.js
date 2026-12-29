@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const {
+  calculateFiscalYear,
+  toSqlDate,
+  generateNextVoucherNo,
+  safeRollback,
+} = require('../utils/voucherHelper');
 
 // GET /api/materials - all materials
 router.get('/', authenticate, async (req, res) => {
@@ -67,9 +73,9 @@ router.get('/purchases', authenticate, async (req, res) => {
 // POST /api/materials/purchases - record purchase & optional payment voucher
 router.post('/purchases', authenticate, async (req, res) => {
   const connection = await pool.getConnection();
-  await connection.beginTransaction();
-
   try {
+    await connection.beginTransaction();
+
     const {
       project_id, material_id, supplier_id, purchase_date_bs, purchase_date_ad,
       quantity, unit_rate, bill_no, delivery_address, remarks,
@@ -77,30 +83,29 @@ router.post('/purchases', authenticate, async (req, res) => {
     } = req.body;
 
     if (!project_id || !material_id || !quantity || !unit_rate || !purchase_date_bs) {
+      await safeRollback(connection);
       return res.status(400).json({ success: false, message: 'Missing required purchase details' });
     }
 
-    const totalAmount = parseFloat(quantity) * parseFloat(unit_rate);
-    const yearBs = purchase_date_bs.substring(0, 4) || '2082';
-    const dateAd = purchase_date_ad || new Date().toISOString().split('T')[0];
+    const totalAmount = Math.round((parseFloat(quantity) * parseFloat(unit_rate)) * 100) / 100;
+    const fiscalYear = calculateFiscalYear(purchase_date_bs);
+    const dateAd = toSqlDate(purchase_date_ad);
     let voucherId = null;
 
     if (create_voucher && account_id) {
-      const [vcnt] = await connection.query('SELECT COUNT(*) as count FROM vouchers WHERE voucher_no LIKE ?', [`PV-${yearBs}-%`]);
-      const voucher_no = `PV-${yearBs}-${String(vcnt[0].count + 1).padStart(4, '0')}`;
-
-      const [cat] = await connection.query('SELECT id FROM expense_categories WHERE code="SCM"');
+      const voucher_no = await generateNextVoucherNo(connection, 'payment', purchase_date_bs);
+      const [cat] = await connection.query("SELECT id FROM expense_categories WHERE code = 'SCM'");
 
       const [vRes] = await connection.query(
         `INSERT INTO vouchers (
-          voucher_no, voucher_type, voucher_date_bs, voucher_date_ad,
+          voucher_no, voucher_type, voucher_date_bs, voucher_date_ad, fiscal_year,
           project_id, party_id, account_id, payment_mode,
           category_id, narration,
           gross_amount, tds_percent, tds_amount, net_amount,
           bill_no, remarks, status, approved_by, approved_at, entered_by
-        ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, 'approved', ?, NOW(), ?)`,
+        ) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, 'approved', ?, NOW(), ?)`,
         [
-          voucher_no, purchase_date_bs, dateAd,
+          voucher_no, purchase_date_bs, dateAd, fiscalYear,
           project_id, supplier_id || null, account_id, payment_mode,
           cat[0]?.id || null,
           `Material Purchase: ${quantity} units @ NPR ${unit_rate} (${remarks || 'Direct Purchase'})`,
@@ -133,7 +138,7 @@ router.post('/purchases', authenticate, async (req, res) => {
     await connection.commit();
     res.status(201).json({ success: true, message: 'Material purchase recorded successfully', data: { id: pRes.insertId } });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     res.status(500).json({ success: false, message: error.message });
   } finally {
     connection.release();
@@ -200,6 +205,43 @@ router.get('/stock', authenticate, async (req, res) => {
     }
 
     const [rows] = await pool.query(query, params);
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/materials/stock/:projectId - project-specific stock position
+router.get('/stock/:projectId', authenticate, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT * FROM (
+        SELECT
+          m.id AS material_id,
+          m.material_code,
+          m.material_name,
+          m.unit,
+          p.id AS project_id,
+          p.project_name,
+          COALESCE(purchased.total_purchased, 0) AS total_purchased,
+          COALESCE(used.total_used, 0) AS total_used,
+          COALESCE(purchased.total_purchased, 0) - COALESCE(used.total_used, 0) AS current_stock
+        FROM materials m
+        CROSS JOIN projects p
+        LEFT JOIN (
+          SELECT project_id, material_id, SUM(quantity) AS total_purchased
+          FROM material_purchases GROUP BY project_id, material_id
+        ) purchased ON purchased.material_id = m.id AND purchased.project_id = p.id
+        LEFT JOIN (
+          SELECT project_id, material_id, SUM(quantity_used) AS total_used
+          FROM material_usage GROUP BY project_id, material_id
+        ) used ON used.material_id = m.id AND used.project_id = p.id
+        WHERE m.is_active = 1 AND p.id = ?
+      ) sub
+      WHERE sub.total_purchased > 0 OR sub.total_used > 0
+      ORDER BY sub.material_name`,
+      [req.params.projectId]
+    );
     res.json({ success: true, data: rows });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

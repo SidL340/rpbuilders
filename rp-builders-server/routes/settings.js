@@ -7,7 +7,7 @@ const backupService = require('../services/backupService');
 // GET /api/settings/company (Public for app branding & login page)
 router.get('/company', async (req, res) => {
   try {
-    const [rows] = await pool.query('SELECT company_name, company_name_np, company_address, company_phone, company_email, company_pan, company_logo_data FROM company_settings LIMIT 1');
+    const [rows] = await pool.query('SELECT company_name, company_name_np, company_address, company_phone, company_email, company_pan, fiscal_year_start, currency, date_format, company_logo_data FROM company_settings LIMIT 1');
     res.json({ success: true, data: rows[0] || {} });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -107,9 +107,15 @@ router.post('/backups/create', authenticate, async (req, res) => {
   }
 });
 
-// POST /api/settings/backups/restore - Restore backup (Developer Passcode 20110 required)
+// POST /api/settings/backups/restore - Restore backup (Developer Passcode required)
 router.post('/backups/restore', authenticate, authorize('super_admin'), (req, res) => {
   try {
+    if (pool.isCloud || !pool.rawDb) {
+      return res.status(400).json({
+        success: false,
+        message: 'On Hostinger MySQL hosting, restore database backups directly inside hPanel → Backups or phpMyAdmin → Import.'
+      });
+    }
     const { fileName, passcode } = req.body;
     if (!fileName) {
       return res.status(400).json({ success: false, message: 'Backup file name is required' });
@@ -139,14 +145,14 @@ router.get('/version', authenticate, async (req, res) => {
       success: true,
       data: {
         appName: 'R.P. Builders ERP',
-        version: '1.0.0',
-        releaseType: 'Production Desktop Edition (.exe)',
+        version: '2.0.0',
+        releaseType: pool.isCloud ? 'Hostinger All-in-One Web Edition' : 'Local SQLite Edition',
         developer: 'Nirmala Tech Innovations Pvt. Ltd.',
-        developerContact: 'Kathmandu, Nepal',
-        buildDate: '2083-05-14 (2026-09-14 AD)',
+        developerContact: 'Nepal',
+        buildDate: '2083 BS (2026 AD)',
         databaseEngine: pool.isCloud ? 'MySQL (Hostinger All-in-One)' : 'SQLite WAL Embedded',
         migrations: migrations || [],
-        latestVersion: '1.0.0',
+        latestVersion: '2.0.0',
         isUpToDate: true,
       }
     });
@@ -162,11 +168,11 @@ router.post('/check-update', authenticate, (req, res) => {
     res.json({
       success: true,
       data: {
-        currentVersion: '1.0.0',
-        latestVersion: '1.0.0',
+        currentVersion: '2.0.0',
+        latestVersion: '2.0.0',
         hasUpdate: false,
-        releaseNotes: 'You are using the latest version of R.P. Builders ERP with automated weekly backups and Nepal Fiscal Year support.',
-        releaseDate: '2083-05-14',
+        releaseNotes: 'You are using the latest version of R.P. Builders Website, CMS & ERP platform.',
+        releaseDate: '2083 BS',
       }
     });
   } catch (error) {
