@@ -28,13 +28,115 @@ function PillarIcon({ name }) {
 }
 
 const CAT_LABELS = {
-  all: 'All Projects',
-  roads: 'Roads & Highways',
-  bridges: 'Bridges & Culverts',
-  buildings: 'Buildings',
-  earthworks: 'Earthworks',
-  drainage: 'Drainage',
-  jv: 'Joint Ventures',
+  en: {
+    all: 'All Projects',
+    roads: 'Roads & Highways',
+    bridges: 'Bridges & Culverts',
+    buildings: 'Buildings',
+    earthworks: 'Earthworks',
+    drainage: 'Drainage',
+    jv: 'Joint Ventures',
+  },
+  ne: {
+    all: 'सबै परियोजनाहरू',
+    roads: 'सडक तथा राजमार्ग',
+    bridges: 'पुल तथा कल्भर्ट',
+    buildings: 'भवन निर्माण',
+    earthworks: 'माटो तथा तटबन्ध',
+    drainage: 'ढल तथा खानेपानी',
+    jv: 'संयुक्त उपक्रम (JV)',
+  },
+};
+
+const UI_TEXT = {
+  en: {
+    nav: { home: 'Home', about: 'About', services: 'Services', projects: 'Projects', fleet: 'Fleet', team: 'Team', contact: 'Contact', quote: 'Request a Quote' },
+    mobNav: { hero: 'Home', about: 'About Company', services: 'Services', projects: 'Projects Portfolio', fleet: 'Heavy Fleet', team: 'Leadership Team', contact: 'Contact & Quote' },
+    capStrip: ['Roads & Highways', 'RCC Bridges & Culverts', 'Government & Commercial Buildings', 'Drainage & Water Works', 'Joint Venture Tenders'],
+    hero: { eyebrow: 'Civil Engineering & Infrastructure · Rautahat, Nepal', cta1: 'Explore Our Projects', cta2: 'Request Tender / Quote' },
+    about: { eyebrow: 'About R.P. Builders', badgeTop: 'Verified Contractor', badgeTitle: 'Rautahat HQ', cta: 'Request Company Profile & Credentials', titleFallback: "Engineered for Madhesh & Nepal's Infrastructure." },
+    services: { eyebrow: 'What We Build', title: 'Core Engineering & Construction Services', desc: 'Full-cycle civil infrastructure delivery for municipalities, provincial offices, and private developments.', reqSpec: 'Request Specification' },
+    projects: { eyebrow: 'Selected Work', title: 'Featured Construction Projects', empty: 'No projects published under this category yet.', viewDetails: 'View Details →', completed: 'Completed', ongoing: 'Ongoing', jv: 'Joint Venture', location: 'Location', clientRef: 'Client / Reference', inquireSimilar: 'Inquire About Similar Project →', close: 'Close project details' },
+    fleet: { eyebrow: 'Equipment & Machinery', title: 'Company-Owned Heavy Fleet Ready to Deploy.', desc: 'In-house machinery reduces mobilization delays across rural roads, river crossings, and urban excavation sites.', cta: 'Inquire Fleet Availability →' },
+    team: { eyebrow: 'People & Governance', title: 'Leadership & Engineering Team', partnersLabel: 'Public Works & Sectors Served' },
+    notices: { heading: 'Notices, Tenders & News' },
+    contact: {
+      eyebrow: 'Get In Touch',
+      title: 'Start a Project or Request a Tender Quote',
+      headOffice: 'Head Office',
+      regOffice: 'Registered Office',
+      phone: 'Phone & WhatsApp',
+      email: 'Official Email',
+      hours: 'Office Hours',
+      formTitle: 'Send a Project Inquiry',
+      formDesc: "Messages go directly to R.P. Builders' management team.",
+      sentOk: 'Thank you! Your inquiry has been received. We will follow up shortly.',
+      name: 'Full Name *',
+      namePh: 'Enter your full name',
+      org: 'Organization / Municipality',
+      orgPh: 'Optional company or office',
+      phoneLbl: 'Phone / WhatsApp *',
+      emailLbl: 'Email Address',
+      emailPh: 'name@organization.com',
+      serviceType: 'Service / Project Type',
+      message: 'Project Location & Scope *',
+      messagePh: 'Tell us about location, scope, timeline, or tender reference...',
+      submit: 'Submit Inquiry to R.P. Builders',
+      submitting: 'Submitting...',
+      errMissing: 'Please enter your name, phone number, and project message.',
+      errSend: 'Failed to send inquiry',
+      toastSent: 'Inquiry sent! Our team will contact you shortly.',
+      optFleet: 'Equipment / Fleet Inquiry',
+      optJv: 'Joint Venture / Tender',
+    },
+    footer: { company: 'Company', services: 'Services', contactCol: 'Contact Office', aboutUs: 'About Us', projects: 'Projects Portfolio', fleet: 'Heavy Fleet', team: 'Leadership Team', quoteBtn: 'Request a Quote', rights: 'All rights reserved.', devBy: 'Developed by' },
+    mobileBar: { call: 'Call', about: 'About', inquiry: 'Request Quote' },
+    loading: 'Loading R.P. Builders...',
+  },
+  ne: {
+    nav: { home: 'गृहपृष्ठ', about: 'हाम्रो बारेमा', services: 'सेवाहरू', projects: 'परियोजनाहरू', fleet: 'उपकरणहरू', team: 'टोली', contact: 'सम्पर्क', quote: 'कोटेशन अनुरोध' },
+    mobNav: { hero: 'गृहपृष्ठ', about: 'कम्पनी परिचय', services: 'हाम्रा सेवाहरू', projects: 'परियोजना पोर्टफोलियो', fleet: 'भारी उपकरणहरू', team: 'नेतृत्व टोली', contact: 'सम्पर्क तथा कोटेशन' },
+    capStrip: ['सडक तथा राजमार्ग', 'आरसीसी पुल तथा कल्भर्ट', 'सरकारी तथा व्यावसायिक भवन', 'ढल तथा खानेपानी पूर्वाधार', 'संयुक्त उपक्रम ठेक्का'],
+    hero: { eyebrow: 'सिभिल इन्जिनियरिङ तथा पूर्वाधार निर्माण · रौतहट, नेपाल', cta1: 'हाम्रा परियोजनाहरू हेर्नुहोस्', cta2: 'टेन्डर / कोटेशन अनुरोध' },
+    about: { eyebrow: 'आर. पी. विल्डर्सको परिचय', badgeTop: 'दर्तावाला निर्माण कम्पनी', badgeTitle: 'रौतहट मुख्य कार्यालय', cta: 'कम्पनी प्रोफाइल अनुरोध गर्नुहोस्', titleFallback: 'मधेश तथा नेपालको दिगो पूर्वाधार निर्माणमा समर्पित।' },
+    services: { eyebrow: 'हाम्रा कार्यक्षेत्र', title: 'मुख्य इन्जिनियरिङ तथा निर्माण सेवाहरू', desc: 'नगरपालिका, प्रदेश कार्यालय तथा निजी क्षेत्रका लागि पूर्ण पूर्वाधार निर्माण सेवा।', reqSpec: 'विवरण अनुरोध गर्नुहोस्' },
+    projects: { eyebrow: 'प्रमुख कार्यहरू', title: 'प्रमुख निर्माण परियोजनाहरू', empty: 'यस श्रेणीमा हाल कुनै परियोजना प्रकाशित छैन।', viewDetails: 'थप विवरण →', completed: 'सम्पन्न', ongoing: 'निर्माणाधीन', jv: 'संयुक्त उपक्रम', location: 'स्थान', clientRef: 'निकाय / सन्दर्भ', inquireSimilar: 'यस्तै परियोजनाबारे सोधपुछ गर्नुहोस् →', close: 'विवरण बन्द गर्नुहोस्' },
+    fleet: { eyebrow: 'उपकरण तथा मेशिनरी', title: 'निर्माण कार्यका लागि आफ्नै भारी उपकरणहरू।', desc: 'आफ्नै मेशिनरी उपलब्ध भएकाले ग्रामीण सडक, पुल तथा शहरी निर्माणमा समयमै कार्य सम्पन्न हुन्छ।', cta: 'उपकरण उपलब्धता सोध्नुहोस् →' },
+    team: { eyebrow: 'नेतृत्व तथा इन्जिनियरिङ', title: 'नेतृत्व तथा प्राविधिक टोली', partnersLabel: 'सेवा प्रदान गरिएका क्षेत्रहरू' },
+    notices: { heading: 'सूचना, बोलपत्र तथा समाचार' },
+    contact: {
+      eyebrow: 'सम्पर्क गर्नुहोस्',
+      title: 'नयाँ परियोजना सुरु गर्नुहोस् वा कोटेशन माग्नुहोस्',
+      headOffice: 'मुख्य कार्यालय',
+      regOffice: 'दर्ता कार्यालय',
+      phone: 'फोन तथा व्हाट्सएप',
+      email: 'आधिकारिक इमेल',
+      hours: 'कार्यालय समय',
+      formTitle: 'परियोजना सोधपुछ पठाउनुहोस्',
+      formDesc: 'तपाईंको सन्देश सिधै आर. पी. विल्डर्सको व्यवस्थापन टोलीमा पुग्दछ।',
+      sentOk: 'धन्यवाद! तपाईंको सन्देश प्राप्त भएको छ। हामी छिट्टै सम्पर्क गर्नेछौं।',
+      name: 'पूरा नाम *',
+      namePh: 'आफ्नो पूरा नाम लेख्नुहोस्',
+      org: 'संस्था / नगरपालिका',
+      orgPh: 'कम्पनी वा कार्यालयको नाम (ऐच्छिक)',
+      phoneLbl: 'फोन / व्हाट्सएप *',
+      emailLbl: 'इमेल ठेगाना',
+      emailPh: 'name@organization.com',
+      serviceType: 'सेवा / परियोजनाको प्रकार',
+      message: 'परियोजना स्थान तथा विवरण *',
+      messagePh: 'स्थान, कामको विवरण, समयसीमा वा बोलपत्र सन्दर्भ लेख्नुहोस्...',
+      submit: 'सोधपुछ पठाउनुहोस्',
+      submitting: 'पठाइँदैछ...',
+      errMissing: 'कृपया नाम, फोन नम्बर र सन्देश अनिवार्य लेख्नुहोस्।',
+      errSend: 'सन्देश पठाउन सकिएन',
+      toastSent: 'सन्देश सफलतापूर्वक पठाइयो! हामी छिट्टै सम्पर्क गर्नेछौं।',
+      optFleet: 'उपकरण / मेशिनरी सोधपुछ',
+      optJv: 'संयुक्त उपक्रम / बोलपत्र',
+    },
+    footer: { company: 'कम्पनी', services: 'सेवाहरू', contactCol: 'कार्यालय सम्पर्क', aboutUs: 'हाम्रो बारेमा', projects: 'परियोजनाहरू', fleet: 'उपकरणहरू', team: 'नेतृत्व टोली', quoteBtn: 'कोटेशन अनुरोध', rights: 'सर्वाधिकार सुरक्षित।', devBy: 'विकासकर्ता:' },
+    mobileBar: { call: 'फोन गर्नुहोस्', about: 'हाम्रो बारेमा', inquiry: 'कोटेशन अनुरोध' },
+    loading: 'आर. पी. विल्डर्स लोड हुँदैछ...',
+  },
 };
 
 export default function PublicWebsite() {
@@ -43,6 +145,18 @@ export default function PublicWebsite() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeCat, setActiveCat] = useState('all');
   const [selectedProject, setSelectedProject] = useState(null);
+  const [lang, setLang] = useState(() => {
+    try { return localStorage.getItem('rp_lang') === 'ne' ? 'ne' : 'en'; }
+    catch { return 'en'; }
+  });
+  const t = UI_TEXT[lang];
+  const catLabels = CAT_LABELS[lang];
+  const isNe = lang === 'ne';
+
+  const switchLang = (next) => {
+    setLang(next);
+    try { localStorage.setItem('rp_lang', next); } catch {}
+  };
 
   // Inquiry form state
   const [inq, setInq] = useState({
@@ -148,18 +262,18 @@ export default function PublicWebsite() {
   const handleInquiry = async (e) => {
     e.preventDefault();
     if (!inq.full_name.trim() || !inq.phone.trim() || !inq.message.trim()) {
-      return toast.error('Please enter your name, phone number, and project message.');
+      return toast.error(t.contact.errMissing);
     }
     try {
       setSending(true);
       const res = await cmsAPI.submitInquiry(inq);
       if (res.data?.success) {
         setSentOk(true);
-        toast.success('Inquiry sent! Our team will contact you shortly.');
+        toast.success(t.contact.toastSent);
         setInq({ full_name: '', organization: '', phone: '', email: '', service_type: services[0]?.title || 'General Construction', message: '' });
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to send inquiry');
+      toast.error(err?.response?.data?.message || t.contact.errSend);
     } finally {
       setSending(false);
     }
@@ -196,15 +310,15 @@ export default function PublicWebsite() {
               <div className="max-w-2xl">
                 <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-amber-400/45 bg-[#0B0F17]/60 text-[#E4B05A] text-[10.5px] font-extrabold tracking-[0.14em] uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#E4B05A]" />
-                  {settings.hero_eyebrow}
+                  {isNe ? t.hero.eyebrow : settings.hero_eyebrow}
                 </span>
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.04] mt-5">
-                  {settings.hero_title}
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.08] mt-5">
+                  {isNe ? (settings.brand_name_np || 'आर. पी. विल्डर्स प्रा. लि.') : settings.hero_title}
                 </h1>
                 <p className="text-sm sm:text-base lg:text-[17px] text-slate-200 leading-relaxed mt-5 max-w-xl">
-                  {settings.hero_subtitle}
+                  {isNe ? (settings.hero_subtitle_np || settings.tagline_np || settings.hero_subtitle) : settings.hero_subtitle}
                 </p>
-                {settings.hero_subtitle_np && (
+                {!isNe && settings.hero_subtitle_np && (
                   <p className="text-xs sm:text-sm font-semibold text-[#E4B05A] mt-3">
                     {settings.hero_subtitle_np}
                   </p>
@@ -215,14 +329,14 @@ export default function PublicWebsite() {
                     onClick={() => scrollTo('projects')}
                     className="h-12 px-6 rounded-xl bg-[#C88A2E] hover:bg-[#b57b24] text-white font-bold text-sm inline-flex items-center gap-2 shadow-lg shadow-amber-900/30 transition cursor-pointer"
                   >
-                    <span>{settings.hero_cta_primary || 'Explore Our Projects'}</span>
+                    <span>{isNe ? t.hero.cta1 : (settings.hero_cta_primary || t.hero.cta1)}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => scrollTo('contact')}
                     className="h-12 px-6 rounded-xl border border-white/35 bg-white/10 hover:bg-white/15 text-white font-bold text-sm backdrop-blur-xs transition cursor-pointer"
                   >
-                    {settings.hero_cta_secondary || 'Request Tender / Quote'}
+                    {isNe ? t.hero.cta2 : (settings.hero_cta_secondary || t.hero.cta2)}
                   </button>
                 </div>
               </div>
@@ -248,7 +362,7 @@ export default function PublicWebsite() {
           {/* Capability Strip */}
           <div className="bg-[#0B0F17] border-t border-amber-500/35 text-slate-200 py-4 overflow-x-auto">
             <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 flex items-center justify-between gap-6 text-[11px] font-bold tracking-[0.12em] uppercase whitespace-nowrap">
-              {['Roads & Highways', 'RCC Bridges & Culverts', 'Government & Commercial Buildings', 'Drainage & Water Works', 'Joint Venture Tenders'].map((c, i) => (
+              {t.capStrip.map((c, i) => (
                 <React.Fragment key={c}>
                   {i > 0 && <span className="text-[#C88A2E]">◆</span>}
                   <span>{c}</span>
@@ -273,9 +387,9 @@ export default function PublicWebsite() {
               />
               <div className="sm:absolute sm:-right-5 sm:bottom-7 mt-4 sm:mt-0 bg-[#0B0F17] text-white rounded-2xl p-5 border border-amber-400/40 shadow-2xl sm:max-w-[240px]">
                 <div className="text-[10px] font-extrabold text-[#E4B05A] tracking-[0.14em] uppercase">
-                  {settings.about_badge_top || 'Verified Contractor'}
+                  {isNe ? t.about.badgeTop : (settings.about_badge_top || t.about.badgeTop)}
                 </div>
-                <div className="text-lg font-extrabold mt-1">{settings.about_badge_title || 'Rautahat HQ'}</div>
+                <div className="text-lg font-extrabold mt-1">{isNe ? t.about.badgeTitle : (settings.about_badge_title || t.about.badgeTitle)}</div>
                 <div className="text-xs text-slate-300 mt-1 leading-relaxed">
                   {settings.license_class ? `Class: ${settings.license_class}` : (settings.about_badge_sub || settings.address)}
                 </div>
@@ -288,17 +402,21 @@ export default function PublicWebsite() {
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#C88A2E]">
                 <span className="w-6 h-0.5 bg-[#C88A2E]" />
-                {settings.about_eyebrow || 'About R.P. Builders'}
+                {isNe ? t.about.eyebrow : (settings.about_eyebrow || t.about.eyebrow)}
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B0F17] tracking-tight leading-[1.12] mt-3">
-                {settings.about_title}
+                {isNe ? t.about.titleFallback : settings.about_title}
               </h2>
               <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed mt-4">
-                {settings.about_body_1}
+                {isNe
+                  ? 'आर. पी. विल्डर्स प्रा. लि. रौतहटमा आधारित एक अनुभवी नेपाली सिभिल इन्जिनियरिङ तथा निर्माण कम्पनी हो। हामी मधेश प्रदेश र देशभर सडक निर्माण, आवधिक मर्मत, आरसीसी पुल, कल्भर्ट, तटबन्ध तथा सरकारी एवं व्यावसायिक भवन निर्माण कार्य गर्दछौं।'
+                  : settings.about_body_1}
               </p>
-              {settings.about_body_2 && (
+              {(isNe || settings.about_body_2) && (
                 <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed mt-3">
-                  {settings.about_body_2}
+                  {isNe
+                    ? 'प्रत्येक एकल तथा संयुक्त उपक्रम (JV) परियोजना हाम्रो आधुनिक निर्माण लेखा ERP प्रणालीबाट पारदर्शी रूपमा व्यवस्थापन गरिन्छ।'
+                    : settings.about_body_2}
                 </p>
               )}
 
@@ -319,7 +437,7 @@ export default function PublicWebsite() {
                   onClick={() => scrollTo('contact')}
                   className="h-11 px-6 rounded-xl bg-[#0B0F17] hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
                 >
-                  <span>Request Company Profile &amp; Credentials</span>
+                  <span>{t.about.cta}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -337,14 +455,14 @@ export default function PublicWebsite() {
               <div>
                 <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#C88A2E]">
                   <span className="w-6 h-0.5 bg-[#C88A2E]" />
-                  What We Build
+                  {t.services.eyebrow}
                 </div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B0F17] tracking-tight mt-3">
-                  Core Engineering &amp; Construction Services
+                  {t.services.title}
                 </h2>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 max-w-sm">
-                Full-cycle civil infrastructure delivery for municipalities, provincial offices, and private developments.
+                {t.services.desc}
               </p>
             </div>
 
@@ -355,8 +473,9 @@ export default function PublicWebsite() {
                     <div className="w-12 h-12 rounded-xl bg-[#0B0F17] flex items-center justify-center mb-5">
                       <ServiceIcon name={srv.icon_name} />
                     </div>
-                    <h3 className="text-lg font-extrabold text-[#0B0F17] tracking-tight">{srv.title}</h3>
-                    {srv.title_np && <div className="text-xs font-semibold text-[#9A6719] mt-0.5">{srv.title_np}</div>}
+                    <h3 className="text-lg font-extrabold text-[#0B0F17] tracking-tight">{isNe ? (srv.title_np || srv.title) : srv.title}</h3>
+                    {!isNe && srv.title_np && <div className="text-xs font-semibold text-[#9A6719] mt-0.5">{srv.title_np}</div>}
+                    {isNe && srv.title_np && <div className="text-[11px] font-semibold text-[#9A6719] mt-0.5">{srv.title}</div>}
                     <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-3">{srv.description}</p>
                   </div>
                   <button
@@ -366,7 +485,7 @@ export default function PublicWebsite() {
                     }}
                     className="mt-6 text-xs font-extrabold text-[#0B0F17] hover:text-[#C88A2E] inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
-                    <span>Request Specification</span>
+                    <span>{t.services.reqSpec}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -384,15 +503,15 @@ export default function PublicWebsite() {
             <div>
               <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#C88A2E]">
                 <span className="w-6 h-0.5 bg-[#C88A2E]" />
-                Selected Work
+                {t.projects.eyebrow}
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B0F17] tracking-tight mt-3">
-                Featured Construction Projects
+                {t.projects.title}
               </h2>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {Object.entries(CAT_LABELS).map(([k, lbl]) => (
+              {Object.entries(catLabels).map(([k, lbl]) => (
                 <button
                   key={k}
                   onClick={() => setActiveCat(k)}
@@ -410,7 +529,7 @@ export default function PublicWebsite() {
 
           {filteredProjects.length === 0 ? (
             <div className="bg-white border border-[#E5E1D8] rounded-2xl p-12 text-center text-sm text-slate-500">
-              No projects published under this category yet.
+              {t.projects.empty}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -432,10 +551,10 @@ export default function PublicWebsite() {
                         p.status === 'completed' ? 'bg-[#0F766E] text-white' : 'bg-[#C88A2E] text-white'
                       }`}
                     >
-                      {p.status}{Number(p.is_jv) === 1 ? ' · JV' : ''}
+                      {p.status === 'completed' ? t.projects.completed : t.projects.ongoing}{Number(p.is_jv) === 1 ? ' · JV' : ''}
                     </span>
                     <span className="absolute top-4 right-4 px-3 py-1 rounded-full text-[10px] font-bold bg-[#0B0F17]/80 text-white capitalize">
-                      {p.category}
+                      {catLabels[p.category] || p.category}
                     </span>
                   </div>
                   <div className="p-6 flex-1 flex flex-col justify-between">
@@ -443,13 +562,14 @@ export default function PublicWebsite() {
                       <div className="text-[11px] font-bold text-[#9A6719] uppercase tracking-wider">
                         {[p.location, p.fiscal_year_bs].filter(Boolean).join(' · ')}
                       </div>
-                      <h3 className="text-xl font-extrabold text-[#0B0F17] mt-1.5 tracking-tight">{p.title}</h3>
-                      {p.title_np && <div className="text-xs font-semibold text-slate-500 mt-0.5">{p.title_np}</div>}
+                      <h3 className="text-xl font-extrabold text-[#0B0F17] mt-1.5 tracking-tight">{isNe ? (p.title_np || p.title) : p.title}</h3>
+                      {!isNe && p.title_np && <div className="text-xs font-semibold text-slate-500 mt-0.5">{p.title_np}</div>}
+                      {isNe && p.title_np && <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{p.title}</div>}
                       <p className="text-sm text-slate-600 leading-relaxed mt-2.5">{p.summary}</p>
                     </div>
                     <div className="mt-5 pt-4 border-t border-[#F0EDE6] flex items-center justify-between text-xs font-extrabold">
                       <span className="text-slate-600 truncate pr-3">{p.client_agency || 'Civil Infrastructure'}</span>
-                      <span className="text-[#C88A2E] shrink-0">View Details →</span>
+                      <span className="text-[#C88A2E] shrink-0">{t.projects.viewDetails}</span>
                     </div>
                   </div>
                 </div>
@@ -468,13 +588,13 @@ export default function PublicWebsite() {
               <div>
                 <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#E4B05A]">
                   <span className="w-6 h-0.5 bg-[#E4B05A]" />
-                  Equipment &amp; Machinery
+                  {t.fleet.eyebrow}
                 </div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mt-3">
-                  Company-Owned Heavy Fleet Ready to Deploy.
+                  {t.fleet.title}
                 </h2>
                 <p className="text-sm text-slate-400 mt-2.5 max-w-xl">
-                  In-house machinery reduces mobilization delays across rural roads, river crossings, and urban excavation sites.
+                  {t.fleet.desc}
                 </p>
               </div>
               <button
@@ -484,7 +604,7 @@ export default function PublicWebsite() {
                 }}
                 className="h-11 px-5 rounded-xl border border-white/25 hover:bg-white/10 text-xs font-bold text-white transition cursor-pointer self-start md:self-auto"
               >
-                Inquire Fleet Availability →
+                {t.fleet.cta}
               </button>
             </div>
 
@@ -523,10 +643,10 @@ export default function PublicWebsite() {
         <section key="team" id="team" className="py-20 lg:py-24 max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
           <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#C88A2E]">
             <span className="w-6 h-0.5 bg-[#C88A2E]" />
-            People &amp; Governance
+            {t.team.eyebrow}
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B0F17] tracking-tight mt-3">
-            Leadership &amp; Engineering Team
+            {t.team.title}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-9">
             {team.map((m) => (
@@ -564,7 +684,7 @@ export default function PublicWebsite() {
           {Array.isArray(settings.partners) && settings.partners.length > 0 && (
             <div className="mt-12 bg-white border border-[#E5E1D8] rounded-2xl px-7 py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-slate-500">
-                {settings.partners_label || 'Public Works & Sectors Served'}
+                {isNe ? t.team.partnersLabel : (settings.partners_label || t.team.partnersLabel)}
               </div>
               <div className="flex flex-wrap gap-x-8 gap-y-2 text-xs sm:text-sm font-extrabold text-slate-700">
                 {settings.partners.map((pt, i) => <span key={i}>{pt}</span>)}
@@ -580,7 +700,7 @@ export default function PublicWebsite() {
         <section key="notices" id="notices" className="py-16 bg-amber-50/60 border-y border-amber-200/70">
           <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
             <div className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] uppercase text-[#9A6719] mb-4">
-              <Megaphone className="w-4 h-4" /> Notices, Tenders &amp; News
+              <Megaphone className="w-4 h-4" /> {t.notices.heading}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {notices.map((n) => (
@@ -605,30 +725,30 @@ export default function PublicWebsite() {
           <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
             <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.15em] uppercase text-[#C88A2E]">
               <span className="w-6 h-0.5 bg-[#C88A2E]" />
-              Get In Touch
+              {t.contact.eyebrow}
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B0F17] tracking-tight mt-3 mb-10">
-              Start a Project or Request a Tender Quote
+              {t.contact.title}
             </h2>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-5 bg-[#0B0F17] text-white rounded-3xl p-7 sm:p-9 border border-slate-800 space-y-5">
                 <div className="pb-4 border-b border-white/10">
-                  <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">Head Office</div>
+                  <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">{t.contact.headOffice}</div>
                   <div className="text-sm sm:text-base font-bold mt-1 flex items-start gap-2">
                     <MapPin className="w-4 h-4 text-[#E4B05A] mt-0.5 shrink-0" />
                     <span>{settings.address}</span>
                   </div>
                   {settings.registered_office && (
                     <div className="text-xs text-slate-400 mt-1.5 pl-6">
-                      Registered Office: {settings.registered_office}
+                      {t.contact.regOffice}: {settings.registered_office}
                     </div>
                   )}
                 </div>
 
                 {(settings.phone || settings.whatsapp) && (
                   <div className="pb-4 border-b border-white/10">
-                    <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">Phone &amp; WhatsApp</div>
+                    <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">{t.contact.phone}</div>
                     <div className="text-sm sm:text-base font-bold mt-1 flex items-center gap-2">
                       <Phone className="w-4 h-4 text-[#E4B05A]" />
                       <a href={`tel:${settings.phone || settings.whatsapp}`} className="hover:text-[#E4B05A]">
@@ -640,7 +760,7 @@ export default function PublicWebsite() {
 
                 {settings.email && (
                   <div className="pb-4 border-b border-white/10">
-                    <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">Official Email</div>
+                    <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">{t.contact.email}</div>
                     <div className="text-sm sm:text-base font-bold mt-1 flex items-center gap-2">
                       <Mail className="w-4 h-4 text-[#E4B05A]" />
                       <a href={`mailto:${settings.email}`} className="hover:text-[#E4B05A] break-all">
@@ -651,7 +771,7 @@ export default function PublicWebsite() {
                 )}
 
                 <div>
-                  <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">Office Hours</div>
+                  <div className="text-[10.5px] font-extrabold text-[#E4B05A] tracking-[0.12em] uppercase">{t.contact.hours}</div>
                   <div className="text-sm font-bold mt-1 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-[#E4B05A]" />
                     <span>{settings.office_hours}</span>
@@ -671,38 +791,38 @@ export default function PublicWebsite() {
               </div>
 
               <div className="lg:col-span-7 bg-[#F7F6F2] border border-[#E5E1D8] rounded-3xl p-7 sm:p-10">
-                <h3 className="text-xl font-extrabold text-[#0B0F17]">Send a Project Inquiry</h3>
+                <h3 className="text-xl font-extrabold text-[#0B0F17]">{t.contact.formTitle}</h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1 mb-6">
-                  Messages go directly to R.P. Builders&apos; management inbox inside our portal.
+                  {t.contact.formDesc}
                 </p>
 
                 {sentOk && (
                   <div className="mb-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Thank you! Your inquiry has been received. We will follow up shortly.</span>
+                    <span>{t.contact.sentOk}</span>
                   </div>
                 )}
 
                 <form onSubmit={handleInquiry} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Full Name *</label>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.name}</label>
                       <input
                         type="text"
                         required
                         value={inq.full_name}
                         onChange={(e) => setInq({ ...inq, full_name: e.target.value })}
-                        placeholder="Enter your full name"
+                        placeholder={t.contact.namePh}
                         className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Organization / Municipality</label>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.org}</label>
                       <input
                         type="text"
                         value={inq.organization}
                         onChange={(e) => setInq({ ...inq, organization: e.target.value })}
-                        placeholder="Optional company or office"
+                        placeholder={t.contact.orgPh}
                         className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17]"
                       />
                     </div>
@@ -710,7 +830,7 @@ export default function PublicWebsite() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Phone / WhatsApp *</label>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.phoneLbl}</label>
                       <input
                         type="tel"
                         required
@@ -721,38 +841,38 @@ export default function PublicWebsite() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">Email Address</label>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.emailLbl}</label>
                       <input
                         type="email"
                         value={inq.email}
                         onChange={(e) => setInq({ ...inq, email: e.target.value })}
-                        placeholder="name@organization.com"
+                        placeholder={t.contact.emailPh}
                         className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Service / Project Type</label>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.serviceType}</label>
                     <select
                       value={inq.service_type}
                       onChange={(e) => setInq({ ...inq, service_type: e.target.value })}
                       className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17]"
                     >
-                      {services.map((s) => <option key={s.id} value={s.title}>{s.title}</option>)}
-                      <option value="Equipment / Fleet Inquiry">Equipment / Fleet Inquiry</option>
-                      <option value="Joint Venture / Tender">Joint Venture / Tender</option>
+                      {services.map((s) => <option key={s.id} value={s.title}>{isNe ? (s.title_np || s.title) : s.title}</option>)}
+                      <option value="Equipment / Fleet Inquiry">{t.contact.optFleet}</option>
+                      <option value="Joint Venture / Tender">{t.contact.optJv}</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">Project Location &amp; Scope *</label>
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">{t.contact.message}</label>
                     <textarea
                       required
                       rows={4}
                       value={inq.message}
                       onChange={(e) => setInq({ ...inq, message: e.target.value })}
-                      placeholder="Tell us about location, scope, timeline, or tender reference..."
+                      placeholder={t.contact.messagePh}
                       className="w-full p-3.5 rounded-xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#C88A2E]/40 focus:border-[#0B0F17]"
                     />
                   </div>
@@ -762,7 +882,7 @@ export default function PublicWebsite() {
                     disabled={sending}
                     className="w-full h-12 rounded-xl bg-[#C88A2E] hover:bg-[#b57b24] text-white font-bold text-sm inline-flex items-center justify-center gap-2 shadow-md transition cursor-pointer disabled:opacity-50"
                   >
-                    <span>{sending ? 'Submitting...' : 'Submit Inquiry to R.P. Builders'}</span>
+                    <span>{sending ? t.contact.submitting : t.contact.submit}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
@@ -780,7 +900,7 @@ export default function PublicWebsite() {
     return (
       <div className="min-h-screen bg-[#0B0F17] text-white flex flex-col items-center justify-center gap-3">
         <img src="/logo.png" alt="R.P. Builders" className="w-14 h-14 rounded-2xl border border-amber-400/40 animate-pulse" />
-        <div className="text-xs font-bold tracking-widest uppercase text-[#E4B05A]">Loading R.P. Builders...</div>
+        <div className="text-xs font-bold tracking-widest uppercase text-[#E4B05A]">{t.loading}</div>
       </div>
     );
   }
@@ -798,9 +918,20 @@ export default function PublicWebsite() {
             {settings.email && <span>{settings.email}</span>}
             {settings.phone && <span>{settings.phone}</span>}
           </div>
-          <Link to="/login" className="text-[#E4B05A] hover:text-amber-300 font-bold transition">
-            Staff Portal (ERP &amp; CMS Login) →
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => switchLang('en')}
+              className={`px-2.5 py-0.5 rounded font-bold transition cursor-pointer ${!isNe ? 'bg-[#E4B05A] text-[#0B0F17]' : 'text-slate-300 hover:text-white'}`}
+            >
+              EN
+            </button>
+            <button
+              onClick={() => switchLang('ne')}
+              className={`px-2.5 py-0.5 rounded font-bold transition cursor-pointer ${isNe ? 'bg-[#E4B05A] text-[#0B0F17]' : 'text-slate-300 hover:text-white'}`}
+            >
+              नेपाली
+            </button>
+          </div>
         </div>
       </div>
 
@@ -816,59 +947,79 @@ export default function PublicWebsite() {
             />
             <div className="min-w-0">
               <div className="text-base font-extrabold tracking-tight text-[#0B0F17] leading-none truncate">
-                {settings.brand_name?.replace(/\s*PVT\.?\s*LTD\.?/i, '') || 'R.P. BUILDERS'}
+                {isNe
+                  ? (settings.brand_name_np || 'आर. पी. विल्डर्स प्रा. लि.')
+                  : (settings.brand_name?.replace(/\s*PVT\.?\s*LTD\.?/i, '') || 'R.P. BUILDERS')}
               </div>
               <div className="text-[10.5px] font-bold text-[#9A6719] mt-1 truncate">
-                {settings.brand_name_np || 'आर. पी. विल्डर्स प्रा. लि.'}
+                {isNe
+                  ? (settings.brand_name || 'R.P. BUILDERS PVT. LTD.')
+                  : (settings.brand_name_np || 'आर. पी. विल्डर्स प्रा. लि.')}
               </div>
             </div>
           </Link>
 
           <nav className="hidden lg:flex items-center gap-7 text-[13px] font-semibold text-slate-700">
-            <button onClick={() => scrollTo('hero')} className="hover:text-[#0B0F17] cursor-pointer">Home</button>
-            <button onClick={() => scrollTo('about')} className="hover:text-[#0B0F17] cursor-pointer">About</button>
-            <button onClick={() => scrollTo('services')} className="hover:text-[#0B0F17] cursor-pointer">Services</button>
-            <button onClick={() => scrollTo('projects')} className="hover:text-[#0B0F17] cursor-pointer">Projects</button>
-            <button onClick={() => scrollTo('fleet')} className="hover:text-[#0B0F17] cursor-pointer">Fleet</button>
-            <button onClick={() => scrollTo('team')} className="hover:text-[#0B0F17] cursor-pointer">Team</button>
-            <button onClick={() => scrollTo('contact')} className="hover:text-[#0B0F17] cursor-pointer">Contact</button>
+            <button onClick={() => scrollTo('hero')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.home}</button>
+            <button onClick={() => scrollTo('about')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.about}</button>
+            <button onClick={() => scrollTo('services')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.services}</button>
+            <button onClick={() => scrollTo('projects')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.projects}</button>
+            <button onClick={() => scrollTo('fleet')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.fleet}</button>
+            <button onClick={() => scrollTo('team')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.team}</button>
+            <button onClick={() => scrollTo('contact')} className="hover:text-[#0B0F17] cursor-pointer">{t.nav.contact}</button>
           </nav>
 
           <div className="hidden lg:flex items-center gap-2.5">
-            <Link
-              to="/login"
-              className="h-10 px-4 rounded-lg border border-slate-300 text-xs font-bold text-[#0B0F17] hover:bg-slate-50 inline-flex items-center transition"
-            >
-              Login
-            </Link>
+            <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-[11px] font-bold">
+              <button
+                onClick={() => switchLang('en')}
+                className={`px-2.5 h-10 transition cursor-pointer ${!isNe ? 'bg-[#0B0F17] text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+              >
+                EN
+              </button>
+              <button
+                onClick={() => switchLang('ne')}
+                className={`px-2.5 h-10 transition cursor-pointer ${isNe ? 'bg-[#0B0F17] text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+              >
+                नेपाली
+              </button>
+            </div>
             <button
               onClick={() => scrollTo('contact')}
               className="h-10 px-5 rounded-lg bg-[#C88A2E] hover:bg-[#b57b24] text-xs font-bold text-white inline-flex items-center transition cursor-pointer"
             >
-              Request a Quote
+              {t.nav.quote}
             </button>
           </div>
 
-          <button
-            onClick={() => setMenuOpen((v) => !v)}
-            className="lg:hidden p-2 rounded-lg text-[#0B0F17] hover:bg-slate-100 cursor-pointer"
-            aria-label="Toggle Menu"
-          >
-            {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          <div className="flex lg:hidden items-center gap-2">
+            <button
+              onClick={() => switchLang(isNe ? 'en' : 'ne')}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] font-extrabold text-[#0B0F17] cursor-pointer"
+            >
+              {isNe ? 'EN' : 'नेपाली'}
+            </button>
+            <button
+              onClick={() => setMenuOpen((v) => !v)}
+              className="p-2 rounded-lg text-[#0B0F17] hover:bg-slate-100 cursor-pointer"
+              aria-label="Toggle Menu"
+            >
+              {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Drawer (Public visitors only — NO login button shown) */}
         {menuOpen && (
           <div className="lg:hidden bg-[#0B0F17] text-white px-6 py-6 space-y-4 border-t border-slate-800">
             {[
-              ['hero', 'Home'],
-              ['about', 'About Company'],
-              ['services', 'Services'],
-              ['projects', 'Projects Portfolio'],
-              ['fleet', 'Heavy Fleet'],
-              ['team', 'Leadership Team'],
-              ['contact', 'Contact & Quote'],
+              ['hero', t.mobNav.hero],
+              ['about', t.mobNav.about],
+              ['services', t.mobNav.services],
+              ['projects', t.mobNav.projects],
+              ['fleet', t.mobNav.fleet],
+              ['team', t.mobNav.team],
+              ['contact', t.mobNav.contact],
             ].map(([id, lbl]) => (
               <button
                 key={id}
@@ -878,13 +1029,10 @@ export default function PublicWebsite() {
                 {lbl}
               </button>
             ))}
-            <div className="pt-4 border-t border-white/10 grid grid-cols-1 gap-2.5">
-              <button onClick={() => scrollTo('contact')} className="h-11 rounded-xl bg-[#C88A2E] font-bold text-sm cursor-pointer">
-                Request Tender / Quote
+            <div className="pt-4 border-t border-white/10">
+              <button onClick={() => scrollTo('contact')} className="w-full h-11 rounded-xl bg-[#C88A2E] font-bold text-sm cursor-pointer">
+                {t.nav.quote}
               </button>
-              <Link to="/login" className="h-11 rounded-xl border border-white/25 flex items-center justify-center font-bold text-sm">
-                Staff Login (ERP &amp; CMS) →
-              </Link>
             </div>
           </div>
         )}
@@ -919,60 +1067,57 @@ export default function PublicWebsite() {
           </div>
 
           <div>
-            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">Company</div>
+            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">{t.footer.company}</div>
             <div className="space-y-2.5 text-xs text-slate-400 flex flex-col items-start">
-              <button onClick={() => scrollTo('about')} className="hover:text-white cursor-pointer">About Us</button>
-              <button onClick={() => scrollTo('projects')} className="hover:text-white cursor-pointer">Projects Portfolio</button>
-              <button onClick={() => scrollTo('fleet')} className="hover:text-white cursor-pointer">Heavy Fleet</button>
-              <button onClick={() => scrollTo('team')} className="hover:text-white cursor-pointer">Leadership Team</button>
+              <button onClick={() => scrollTo('about')} className="hover:text-white cursor-pointer">{t.footer.aboutUs}</button>
+              <button onClick={() => scrollTo('projects')} className="hover:text-white cursor-pointer">{t.footer.projects}</button>
+              <button onClick={() => scrollTo('fleet')} className="hover:text-white cursor-pointer">{t.footer.fleet}</button>
+              <button onClick={() => scrollTo('team')} className="hover:text-white cursor-pointer">{t.footer.team}</button>
             </div>
           </div>
 
           <div>
-            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">Services</div>
+            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">{t.footer.services}</div>
             <div className="space-y-2.5 text-xs text-slate-400">
-              {services.slice(0, 5).map((s) => <div key={s.id}>{s.title}</div>)}
+              {services.slice(0, 5).map((s) => <div key={s.id}>{isNe ? (s.title_np || s.title) : s.title}</div>)}
             </div>
           </div>
 
           <div>
-            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">Software Portal</div>
-            <p className="text-xs text-slate-400 leading-relaxed mb-4">
-              Authorized staff login for Construction ERP Accounting &amp; Website CMS Studio.
-            </p>
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-white/25 hover:bg-white/10 text-xs font-bold text-white transition"
+            <div className="text-xs font-extrabold tracking-widest uppercase text-white mb-4">{t.footer.contactCol}</div>
+            <p className="text-xs text-slate-400 leading-relaxed mb-3">{settings.address}</p>
+            {settings.phone && <p className="text-xs text-slate-300 font-semibold mb-1">{settings.phone}</p>}
+            {settings.email && <p className="text-xs text-slate-400 break-all mb-4">{settings.email}</p>}
+            <button
+              onClick={() => scrollTo('contact')}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#C88A2E] hover:bg-[#b57b24] text-xs font-bold text-white transition cursor-pointer"
             >
-              <span>Staff Login (ERP &amp; CMS)</span>
+              <span>{t.footer.quoteBtn}</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </button>
           </div>
         </div>
 
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <span>© २०८३ {settings.brand_name || 'R.P. Builders Pvt. Ltd.'} · All rights reserved.</span>
-          <span>Developed by <strong className="text-slate-300">Nirmala Tech Innovations</strong></span>
+          <span>© २०८३ {isNe ? (settings.brand_name_np || 'आर. पी. विल्डर्स प्रा. लि.') : (settings.brand_name || 'R.P. Builders Pvt. Ltd.')} · {t.footer.rights}</span>
+          <span>{t.footer.devBy} <strong className="text-slate-300">Nirmala Tech Innovations</strong></span>
         </div>
       </footer>
 
-      {/* Mobile Sticky Action Bar */}
-      <div className="fixed bottom-0 inset-x-0 lg:hidden bg-[#0B0F17] text-white h-14 grid grid-cols-3 border-t border-white/15 z-40 text-xs font-bold">
+      {/* Mobile Sticky Action Bar (NO login link shown) */}
+      <div className="fixed bottom-0 inset-x-0 lg:hidden bg-[#0B0F17] text-white h-14 grid grid-cols-2 border-t border-white/15 z-40 text-xs font-bold">
         {settings.phone ? (
           <a href={`tel:${settings.phone}`} className="flex items-center justify-center gap-1.5 border-r border-white/10">
-            <Phone className="w-3.5 h-3.5 text-[#E4B05A]" /> Call
+            <Phone className="w-3.5 h-3.5 text-[#E4B05A]" /> {t.mobileBar.call}
           </a>
         ) : (
           <button onClick={() => scrollTo('about')} className="flex items-center justify-center gap-1.5 border-r border-white/10 cursor-pointer">
-            About
+            {t.mobileBar.about}
           </button>
         )}
-        <button onClick={() => scrollTo('contact')} className="flex items-center justify-center gap-1.5 border-r border-white/10 text-[#E4B05A] cursor-pointer">
-          <Mail className="w-3.5 h-3.5" /> Inquiry
+        <button onClick={() => scrollTo('contact')} className="flex items-center justify-center gap-1.5 text-[#E4B05A] cursor-pointer">
+          <Mail className="w-3.5 h-3.5" /> {t.mobileBar.inquiry}
         </button>
-        <Link to="/login" className="flex items-center justify-center gap-1.5">
-          Staff Login
-        </Link>
       </div>
 
       {/* Project Detail Modal */}
@@ -993,7 +1138,7 @@ export default function PublicWebsite() {
               />
               <button
                 onClick={() => setSelectedProject(null)}
-                aria-label="Close project details"
+                aria-label={t.projects.close}
                 className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1002,22 +1147,23 @@ export default function PublicWebsite() {
             <div className="p-6 sm:p-8 overflow-y-auto space-y-4">
               <div className="flex flex-wrap gap-2 text-[10.5px] font-extrabold uppercase tracking-wider">
                 <span className={`px-2.5 py-1 rounded-full ${selectedProject.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                  {selectedProject.status}
+                  {selectedProject.status === 'completed' ? t.projects.completed : t.projects.ongoing}
                 </span>
                 {Number(selectedProject.is_jv) === 1 && (
-                  <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">Joint Venture</span>
+                  <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">{t.projects.jv}</span>
                 )}
                 {selectedProject.fiscal_year_bs && (
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{selectedProject.fiscal_year_bs}</span>
                 )}
               </div>
               <div>
-                <h3 className="text-2xl font-extrabold text-[#0B0F17]">{selectedProject.title}</h3>
-                {selectedProject.title_np && <div className="text-sm font-semibold text-[#9A6719] mt-0.5">{selectedProject.title_np}</div>}
+                <h3 className="text-2xl font-extrabold text-[#0B0F17]">{isNe ? (selectedProject.title_np || selectedProject.title) : selectedProject.title}</h3>
+                {!isNe && selectedProject.title_np && <div className="text-sm font-semibold text-[#9A6719] mt-0.5">{selectedProject.title_np}</div>}
+                {isNe && selectedProject.title_np && <div className="text-sm font-semibold text-[#9A6719] mt-0.5">{selectedProject.title}</div>}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#F7F6F2] p-4 rounded-xl border border-[#E5E1D8]">
-                <div><span className="text-slate-500 block">Location</span><strong>{selectedProject.location || 'Nepal'}</strong></div>
-                <div><span className="text-slate-500 block">Client / Reference</span><strong>{selectedProject.client_agency || 'Public / Private Sector'}</strong></div>
+                <div><span className="text-slate-500 block">{t.projects.location}</span><strong>{selectedProject.location || 'Nepal'}</strong></div>
+                <div><span className="text-slate-500 block">{t.projects.clientRef}</span><strong>{selectedProject.client_agency || 'Public / Private Sector'}</strong></div>
               </div>
               <p className="text-sm text-slate-700 leading-relaxed">{selectedProject.details || selectedProject.summary}</p>
               <button
@@ -1028,7 +1174,7 @@ export default function PublicWebsite() {
                 }}
                 className="w-full h-11 rounded-xl bg-[#C88A2E] hover:bg-[#b57b24] text-white font-bold text-sm cursor-pointer"
               >
-                Inquire About Similar Project →
+                {t.projects.inquireSimilar}
               </button>
             </div>
           </div>
